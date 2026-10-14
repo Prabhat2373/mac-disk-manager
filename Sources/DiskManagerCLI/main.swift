@@ -37,6 +37,11 @@ struct DiskSweepCLI {
             return
         }
 
+        if args.contains("scan-disk") {
+            await runEntireDiskScan(overview: overview)
+            return
+        }
+
         if args.contains("scan") {
             let targetPath = args.count > 2 ? args[2] : NSHomeDirectory()
             await runDirectoryScan(path: targetPath)
@@ -140,6 +145,28 @@ struct DiskSweepCLI {
             }
         } catch {
             print("Scan failed: \(error.localizedDescription)")
+        }
+    }
+
+    static func runEntireDiskScan(overview: DiskOverview) async {
+        print("⚡️ Fast Scanning ENTIRE Storage (Root /) including hidden files & APFS snapshots...")
+
+        let scanner = FastScanner()
+        do {
+            let root = try await scanner.scanEntireStorage(diskOverview: overview, maxDepth: 3, includeHiddenFiles: true) { progress in
+                if progress.filesScanned % 500 == 0 {
+                    print("   Scanned \(progress.filesScanned) files... (\(ByteFormatter.format(progress.bytesProcessed)))", terminator: "\r")
+                    fflush(stdout)
+                }
+            }
+
+            print("\n\n📊 Storage Breakdown for \(root.name): Total \(root.formattedSize)")
+            print("Root Folders & System Overhead:")
+            for child in root.children {
+                print("  ├── \(child.name): \(child.formattedSize) (\(child.fileCount) items)")
+            }
+        } catch {
+            print("Entire disk scan failed: \(error.localizedDescription)")
         }
     }
 }

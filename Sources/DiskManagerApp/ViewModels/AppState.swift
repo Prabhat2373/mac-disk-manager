@@ -56,6 +56,7 @@ public final class AppState: ObservableObject {
     @Published public var currentExplorationNode: FileNode?
     @Published public var breadcrumbTrail: [FileNode] = []
     @Published public var explorerProgress: ScanProgress?
+    @Published public var showHiddenFilesInExplorer = true
 
     // Smart Cleaner State
     @Published public var isScanningCleaner = false
@@ -130,11 +131,38 @@ public final class AppState: ObservableObject {
         isScanningApps = false
     }
 
+    public func scanEntireDisk() async {
+        isScanningExplorer = true
+        refreshDiskOverview()
+        let scanner = FastScanner()
+        do {
+            let root = try await scanner.scanEntireStorage(
+                diskOverview: self.diskOverview,
+                maxDepth: 4,
+                includeHiddenFiles: showHiddenFilesInExplorer
+            ) { [weak self] progress in
+                Task { @MainActor in
+                    self?.explorerProgress = progress
+                }
+            }
+            self.explorerRootNode = root
+            self.currentExplorationNode = root
+            self.breadcrumbTrail = [root]
+        } catch {
+            print("Entire storage scan error: \(error)")
+        }
+        isScanningExplorer = false
+    }
+
     public func scanStorageExplorer(at url: URL) async {
         isScanningExplorer = true
         let scanner = FastScanner()
         do {
-            let root = try await scanner.scan(directoryURL: url, maxDepth: 4) { [weak self] progress in
+            let root = try await scanner.scan(
+                directoryURL: url,
+                maxDepth: 4,
+                includeHiddenFiles: showHiddenFilesInExplorer
+            ) { [weak self] progress in
                 Task { @MainActor in
                     self?.explorerProgress = progress
                 }

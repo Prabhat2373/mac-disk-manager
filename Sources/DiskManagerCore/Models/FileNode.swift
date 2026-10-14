@@ -47,7 +47,7 @@ public final class FileNode: Identifiable, @unchecked Sendable {
     }
 
     public func calculateAggregateSizes() {
-        if isDirectory {
+        if isDirectory && !children.isEmpty {
             var total: Int64 = 0
             var count = 0
             for child in children {

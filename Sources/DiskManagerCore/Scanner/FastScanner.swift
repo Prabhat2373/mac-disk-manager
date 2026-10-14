@@ -16,10 +16,157 @@ public actor FastScanner {
         isCancelled = true
     }
 
-    /// Fast recursive scan of a directory building an aggregated FileNode tree
+    /// Scans the entire Macintosh HD storage from the root level, accounting for firmlinks,
+    /// hidden files, system volumes, and APFS snapshots/hidden space (DaisyDisk style).
+    public func scanEntireStorage(
+        diskOverview: DiskOverview,
+        maxDepth: Int = 4,
+        includeHiddenFiles: Bool = true,
+        progressHandler: (@Sendable (ScanProgress) -> Void)? = nil
+    ) async throws -> FileNode {
+        isCancelled = false
+        let startTime = Date()
+        var scannedCount = 0
+        var totalBytes: Int64 = 0
+
+        let rootURL = URL(fileURLWithPath: "/")
+        let fileManager = FileManager.default
+
+        // Top-level candidate root directories matching DaisyDisk inspection
+        let topLevelCandidates = [
+            "/Users",
+            "/System",
+            "/Library",
+            "/Applications",
+            "/opt",
+            "/private",
+            "/usr",
+            "/bin",
+            "/sbin"
+        ]
+
+        var rawChildren: [FileNode] = []
+
+        for candidatePath in topLevelCandidates {
+            if isCancelled { throw CancellationError() }
+            let candidateURL = URL(fileURLWithPath: candidatePath)
+            guard fileManager.fileExists(atPath: candidateURL.path) else { continue }
+
+            let node = try await scanDirectoryNode(
+                url: candidateURL,
+                currentDepth: 1,
+                maxDepth: maxDepth,
+                includeHiddenFiles: includeHiddenFiles,
+                isRootStorageScan: true,
+                startTime: startTime,
+                scannedCount: &scannedCount,
+                totalBytes: &totalBytes,
+                progressHandler: progressHandler
+            )
+            node.calculateAggregateSizes()
+            if node.size > 0 {
+                rawChildren.append(node)
+            }
+        }
+
+        // Also scan root-level hidden files/folders (e.g. .DocumentRevisions-V100, .Spotlight-V100, etc.)
+        if includeHiddenFiles {
+            if let rootEntries = try? fileManager.contentsOfDirectory(
+                at: rootURL,
+                includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
+                options: []
+            ) {
+                for entryURL in rootEntries where entryURL.lastPathComponent.hasPrefix(".") {
+                    if isCancelled { throw CancellationError() }
+                    let node = try await scanDirectoryNode(
+                        url: entryURL,
+                        currentDepth: 1,
+                        maxDepth: 2,
+                        includeHiddenFiles: includeHiddenFiles,
+                        isRootStorageScan: true,
+                        startTime: startTime,
+                        scannedCount: &scannedCount,
+                        totalBytes: &totalBytes,
+                        progressHandler: progressHandler
+                    )
+                    node.calculateAggregateSizes()
+                    if node.size > 0 {
+                        rawChildren.append(node)
+                    }
+                }
+            }
+        }
+
+        // Group into clean DaisyDisk layout
+        var significantChildren: [FileNode] = []
+        var smallerBytes: Int64 = 0
+        var smallerCount = 0
+
+        for child in rawChildren {
+            // Keep major system/user folders explicit; group tiny root items (< 20MB)
+            let isAlwaysExplicit = ["Users", "System", "Library", "Applications", "opt", "private", "usr"].contains(child.name)
+            if !isAlwaysExplicit && child.size < 20_000_000 {
+                smallerBytes += child.size
+                smallerCount += child.fileCount
+            } else {
+                significantChildren.append(child)
+            }
+        }
+
+        if smallerBytes > 0 {
+            let smallerNode = FileNode(
+                url: URL(fileURLWithPath: "/• smaller objects..."),
+                name: "smaller objects...",
+                size: smallerBytes,
+                isDirectory: false,
+                children: [],
+                fileCount: smallerCount,
+                category: .other
+            )
+            significantChildren.append(smallerNode)
+        }
+
+        // Sort significant children by size descending
+        significantChildren.sort { $0.size > $1.size }
+
+        // Account for APFS Hidden Space / Snapshots / System Sealed delta
+        let scannedSum = rawChildren.reduce(0) { $0 + $1.size }
+        let totalUsedOnDisk = diskOverview.usedCapacity
+
+        if totalUsedOnDisk > scannedSum {
+            let hiddenSpaceBytes = totalUsedOnDisk - scannedSum
+            let hiddenSpaceNode = FileNode(
+                url: URL(fileURLWithPath: "/• hidden space..."),
+                name: "hidden space...",
+                size: hiddenSpaceBytes,
+                isDirectory: false,
+                children: [],
+                fileCount: 1,
+                modificationDate: Date(),
+                category: .system
+            )
+            significantChildren.append(hiddenSpaceNode)
+        }
+
+        let entireStorageNode = FileNode(
+            url: rootURL,
+            name: diskOverview.volumeName.isEmpty ? "Macintosh HD" : diskOverview.volumeName,
+            size: totalUsedOnDisk > 0 ? totalUsedOnDisk : scannedSum,
+            isDirectory: true,
+            children: significantChildren,
+            fileCount: scannedCount,
+            modificationDate: Date(),
+            category: .system
+        )
+
+        return entireStorageNode
+    }
+
+    /// Fast recursive scan of any directory building an aggregated FileNode tree
     public func scan(
         directoryURL: URL,
         maxDepth: Int = 5,
+        includeHiddenFiles: Bool = true,
         progressHandler: (@Sendable (ScanProgress) -> Void)? = nil
     ) async throws -> FileNode {
         isCancelled = false
@@ -31,6 +178,8 @@ public actor FastScanner {
             url: directoryURL,
             currentDepth: 0,
             maxDepth: maxDepth,
+            includeHiddenFiles: includeHiddenFiles,
+            isRootStorageScan: false,
             startTime: startTime,
             scannedCount: &scannedCount,
             totalBytes: &totalBytes,
@@ -46,6 +195,8 @@ public actor FastScanner {
         url: URL,
         currentDepth: Int,
         maxDepth: Int,
+        includeHiddenFiles: Bool,
+        isRootStorageScan: Bool,
         startTime: Date,
         scannedCount: inout Int,
         totalBytes: inout Int64,
@@ -55,12 +206,28 @@ public actor FastScanner {
             throw CancellationError()
         }
 
+        let path = url.standardizedFileURL.path
+
+        // Guard against loops or external mounts during root storage scan
+        if isRootStorageScan {
+            if path == "/dev" || path.hasPrefix("/dev/") {
+                return FileNode(url: url, size: 0, isDirectory: false)
+            }
+            if path == "/Volumes" || path.hasPrefix("/Volumes/") {
+                return FileNode(url: url, size: 0, isDirectory: false)
+            }
+            // In /System/Volumes, avoid /System/Volumes/Data because its contents (/Users, /Applications, etc.)
+            // are already scanned at the root level via firmlinks!
+            if path == "/System/Volumes/Data" || path.hasPrefix("/System/Volumes/Data/") {
+                return FileNode(url: url, size: 0, isDirectory: false)
+            }
+        }
+
         let fileManager = FileManager.default
         let resourceKeys: Set<URLResourceKey> = [
             .fileSizeKey,
             .isDirectoryKey,
             .contentModificationDateKey,
-            .isPackageKey,
             .isSymbolicLinkKey
         ]
 
@@ -72,18 +239,18 @@ public actor FastScanner {
         let isSymLink = resourceValues.isSymbolicLink ?? false
         let modDate = resourceValues.contentModificationDate
 
-        // If it's a symbolic link, don't recurse to avoid infinite loops
+        // If it's a symbolic link, don't recurse to avoid circular references
         if isSymLink {
             return FileNode(url: url, size: 0, isDirectory: false, modificationDate: modDate)
         }
 
-        // If it's a file or a package treated as a single item
+        // If it's a file
         if !isDir {
             let fileSize = Int64(resourceValues.fileSize ?? 0)
             scannedCount += 1
             totalBytes += fileSize
 
-            if scannedCount % 100 == 0 {
+            if scannedCount % 150 == 0 {
                 let progress = ScanProgress(
                     filesScanned: scannedCount,
                     bytesProcessed: totalBytes,
@@ -106,7 +273,7 @@ public actor FastScanner {
         // It is a directory
         var childNodes: [FileNode] = []
 
-        // If we hit max depth, calculate size of directory contents without deep tree nesting
+        // If we hit max depth, calculate shallow size without building deep tree structures
         if currentDepth >= maxDepth {
             let shallowSize = calculateDirectorySizeFast(url: url, count: &scannedCount)
             totalBytes += shallowSize
@@ -122,10 +289,11 @@ public actor FastScanner {
         }
 
         do {
+            let options: FileManager.DirectoryEnumerationOptions = includeHiddenFiles ? [] : [.skipsHiddenFiles]
             let contents = try fileManager.contentsOfDirectory(
                 at: url,
                 includingPropertiesForKeys: Array(resourceKeys),
-                options: [.skipsHiddenFiles]
+                options: options
             )
 
             for childURL in contents {
@@ -135,6 +303,8 @@ public actor FastScanner {
                     url: childURL,
                     currentDepth: currentDepth + 1,
                     maxDepth: maxDepth,
+                    includeHiddenFiles: includeHiddenFiles,
+                    isRootStorageScan: isRootStorageScan,
                     startTime: startTime,
                     scannedCount: &scannedCount,
                     totalBytes: &totalBytes,
@@ -143,7 +313,7 @@ public actor FastScanner {
                 childNodes.append(childNode)
             }
         } catch {
-            // Permission denied or unreadable directory - return empty folder node gracefully
+            // Permission denied - gracefully handled
         }
 
         return FileNode(
@@ -161,7 +331,7 @@ public actor FastScanner {
         guard let enumerator = fileManager.enumerator(
             at: url,
             includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles]
+            options: [] // Include hidden files
         ) else { return 0 }
 
         var size: Int64 = 0
@@ -199,7 +369,6 @@ public actor FastScanner {
             return .downloads
         }
 
-        // Media extensions
         let mediaExtensions: Set<String> = [
             "mp4", "mov", "m4v", "avi", "mkv", "mp3", "wav", "aac", "flac", "jpg", "jpeg", "png", "heic", "gif", "raw", "psd"
         ]
@@ -207,7 +376,6 @@ public actor FastScanner {
             return .media
         }
 
-        // Documents & Archives
         let docExtensions: Set<String> = [
             "pdf", "docx", "doc", "pages", "xlsx", "csv", "zip", "tar", "gz", "dmg", "pkg", "7z", "iso"
         ]
