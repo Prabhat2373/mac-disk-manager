@@ -70,6 +70,11 @@ public actor FastScanner {
         }
 
         // Also scan root-level hidden files/folders (e.g. .DocumentRevisions-V100, .Spotlight-V100, etc.)
+        // Ignoring kernel virtual mounts that loop back to the entire filesystem
+        let ignoredKernelVirtualHooks: Set<String> = [
+            ".vol", ".nofollow", ".file", ".resolve", "cores", "dev", "Volumes"
+        ]
+
         if includeHiddenFiles {
             if let rootEntries = try? fileManager.contentsOfDirectory(
                 at: rootURL,
@@ -77,6 +82,9 @@ public actor FastScanner {
                 options: []
             ) {
                 for entryURL in rootEntries where entryURL.lastPathComponent.hasPrefix(".") {
+                    let name = entryURL.lastPathComponent
+                    guard !ignoredKernelVirtualHooks.contains(name) else { continue }
+
                     if isCancelled { throw CancellationError() }
                     let node = try await scanDirectoryNode(
                         url: entryURL,
@@ -214,6 +222,15 @@ public actor FastScanner {
                 return FileNode(url: url, size: 0, isDirectory: false)
             }
             if path == "/Volumes" || path.hasPrefix("/Volumes/") {
+                return FileNode(url: url, size: 0, isDirectory: false)
+            }
+            if path == "/.nofollow" || path.hasPrefix("/.nofollow/") {
+                return FileNode(url: url, size: 0, isDirectory: false)
+            }
+            if path == "/.vol" || path.hasPrefix("/.vol/") {
+                return FileNode(url: url, size: 0, isDirectory: false)
+            }
+            if path == "/.resolve" || path.hasPrefix("/.resolve/") {
                 return FileNode(url: url, size: 0, isDirectory: false)
             }
             // In /System/Volumes, avoid /System/Volumes/Data because its contents (/Users, /Applications, etc.)

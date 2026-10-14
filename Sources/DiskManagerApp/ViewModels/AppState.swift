@@ -50,6 +50,10 @@ public final class AppState: ObservableObject {
     @Published public var currentTab: NavigationTab = .cleaner
     @Published public var diskOverview: DiskOverview = DiskOverview.currentSystemDisk()
 
+    // Drives & External Storage State
+    @Published public var mountedDrives: [MountedDrive] = []
+    @Published public var selectedDrive: MountedDrive?
+
     // Explorer State
     @Published public var isScanningExplorer = false
     @Published public var explorerRootNode: FileNode?
@@ -57,6 +61,9 @@ public final class AppState: ObservableObject {
     @Published public var breadcrumbTrail: [FileNode] = []
     @Published public var explorerProgress: ScanProgress?
     @Published public var showHiddenFilesInExplorer = true
+
+    // Explorer Collector Tray (Select to delete)
+    @Published public var collectedNodes: [FileNode] = []
 
     // Smart Cleaner State
     @Published public var isScanningCleaner = false
@@ -91,11 +98,20 @@ public final class AppState: ObservableObject {
 
     public init() {
         refreshDiskOverview()
+        refreshMountedDrives()
         reloadRecoverySessions()
     }
 
     public func refreshDiskOverview() {
         self.diskOverview = DiskOverview.currentSystemDisk()
+    }
+
+    public func refreshMountedDrives() {
+        let drives = MountedDrive.detectMountedDrives()
+        self.mountedDrives = drives
+        if selectedDrive == nil {
+            self.selectedDrive = drives.first { $0.url.path == "/" } ?? drives.first
+        }
     }
 
     public func reloadRecoverySessions() {
@@ -174,6 +190,80 @@ public final class AppState: ObservableObject {
             print("Explorer scan error: \(error)")
         }
         isScanningExplorer = false
+    }
+
+    public func selectAndScanDrive(_ drive: MountedDrive) async {
+        self.selectedDrive = drive
+        if drive.url.path == "/" {
+            await scanEntireDisk()
+        } else {
+            await scanStorageExplorer(at: drive.url)
+        }
+    }
+
+    // MARK: - Collector Tray (Select to Delete)
+
+    public func toggleCollection(of node: FileNode) {
+        // Prevent collecting virtual summary nodes
+        if node.name.contains("hidden space") || node.name.contains("smaller objects") {
+            return
+        }
+        if let index = collectedNodes.firstIndex(where: { $0.id == node.id }) {
+            collectedNodes.remove(at: index)
+        } else {
+            collectedNodes.append(node)
+        }
+    }
+
+    public func isCollected(_ node: FileNode) -> Bool {
+        collectedNodes.contains { $0.id == node.id }
+    }
+
+    public func removeFromCollector(_ node: FileNode) {
+        collectedNodes.removeAll { $0.id == node.id }
+    }
+
+    public func clearCollector() {
+        collectedNodes.removeAll()
+    }
+
+    public func requestCollectorCleanConfirmation() {
+        guard !collectedNodes.isEmpty else { return }
+
+        let candidates = collectedNodes.map {
+            PreDeleteCandidate(url: $0.url, name: $0.name, size: $0.size, category: $0.category)
+        }
+
+        self.activeConfirmation = ConfirmationContext(
+            title: "Delete \(candidates.count) Selected Items?",
+            subtitle: "Selected folders and files from Storage Explorer will be moved safely to macOS Trash.",
+            candidates: candidates
+        ) { [weak self] in
+            await self?.executeCollectorClean()
+        }
+    }
+
+    public func executeCollectorClean() async {
+        isCleaning = true
+        let targetURLs = collectedNodes.map { $0.url }
+
+        let deletionManager = DeletionManager()
+        let result = await deletionManager.recycleItems(
+            at: targetURLs,
+            sessionName: "Storage Explorer Cleanup",
+            category: .other
+        )
+
+        self.lastCleanResult = result
+        self.showCleanSuccessModal = true
+        self.isCleaning = false
+        self.clearCollector()
+
+        if let current = currentExplorationNode {
+            await scanStorageExplorer(at: current.url)
+        }
+        reloadRecoverySessions()
+        refreshDiskOverview()
     }
 
     public func drillIntoNode(_ node: FileNode) {

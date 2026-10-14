@@ -115,4 +115,13 @@ final class DiskManagerCoreTests: XCTestCase {
             XCTAssertEqual(restoredData, testContent)
         }
     }
+
+    func testMountedDriveDetection() {
+        let drives = MountedDrive.detectMountedDrives()
+        XCTAssertFalse(drives.isEmpty)
+        // Root system disk must be detected
+        let hasRoot = drives.contains { $0.url.path == "/" }
+        XCTAssertTrue(hasRoot)
+        XCTAssertGreaterThan(drives[0].totalCapacity, 0)
+    }
 }

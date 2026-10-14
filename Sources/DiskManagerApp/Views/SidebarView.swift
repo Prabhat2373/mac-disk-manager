@@ -97,40 +97,60 @@ public struct SidebarView: View {
     }
 
     private var diskUsageCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(appState.diskOverview.volumeName)
-                    .font(.caption.bold())
-                Spacer()
-                Text("\(Int(appState.diskOverview.usedPercentage * 100))% used")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(appState.mountedDrives) { drive in
+                Button(action: {
+                    appState.currentTab = .explorer
+                    Task {
+                        await appState.selectAndScanDrive(drive)
+                    }
+                }) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Image(systemName: drive.iconName)
+                                .foregroundColor(appState.selectedDrive?.id == drive.id ? .accentColor : .secondary)
+                                .font(.caption)
+                            Text(drive.name)
+                                .font(.caption.bold())
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                            Spacer()
+                            Text("\(Int(drive.usedPercentage * 100))%")
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                        }
 
-            // Usage Progress Bar
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.gray.opacity(0.2))
-                        .frame(height: 6)
-                    Capsule()
-                        .fill(appState.diskOverview.usedPercentage > 0.85 ? Color.red : Color.accentColor)
-                        .frame(width: max(6, geo.size.width * CGFloat(appState.diskOverview.usedPercentage)), height: 6)
+                        // Usage Progress Bar
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.gray.opacity(0.2))
+                                    .frame(height: 5)
+                                Capsule()
+                                    .fill(drive.usedPercentage > 0.85 ? Color.red : Color.accentColor)
+                                    .frame(width: max(4, geo.size.width * CGFloat(drive.usedPercentage)), height: 5)
+                            }
+                        }
+                        .frame(height: 5)
+
+                        HStack {
+                            Text("\(drive.formattedAvailable) free")
+                                .font(.system(size: 9))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Text(drive.formattedTotal)
+                                .font(.system(size: 9))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(appState.selectedDrive?.id == drive.id ? Color.accentColor.opacity(0.12) : Color.gray.opacity(0.06))
+                    )
                 }
-            }
-            .frame(height: 6)
-
-            HStack {
-                Text("\(appState.diskOverview.formattedAvailable) free")
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text(appState.diskOverview.formattedTotal)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                .buttonStyle(.plain)
             }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.gray.opacity(0.08)))
     }
 }

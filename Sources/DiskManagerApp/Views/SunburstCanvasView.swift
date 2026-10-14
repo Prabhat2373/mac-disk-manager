@@ -10,9 +10,13 @@ public struct SunburstCanvasView: View {
     private let ringWidth: CGFloat = 44.0
     private let innerRadius: CGFloat = 60.0
 
+    public var totalCollectedSize: Int64 {
+        appState.collectedNodes.reduce(0) { $0 + $1.size }
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
-            // Header Bar
+            // Header Bar: Drives + Breadcrumbs + Controls
             topControlBar
 
             Divider()
@@ -20,46 +24,61 @@ public struct SunburstCanvasView: View {
             if appState.isScanningExplorer {
                 scanningProgressView
             } else if let root = appState.currentExplorationNode {
-                HSplitView {
-                    // Left: Interactive Sunburst Chart Canvas
-                    VStack(spacing: 0) {
-                        ZStack {
-                            sunburstChart(root: root)
+                ZStack(alignment: .bottom) {
+                    HSplitView {
+                        // Left: Interactive Sunburst Chart Canvas
+                        VStack(spacing: 0) {
+                            ZStack {
+                                sunburstChart(root: root)
 
-                            // Center Circle showing currently explored directory
-                            centerSummaryView(root: root)
+                                // Center Circle showing currently explored directory (Click to go up!)
+                                centerSummaryView(root: root)
+                            }
+                            .frame(minWidth: 420, minHeight: 420)
+                            .padding()
+
+                            // Hover info bar at bottom
+                            hoverDetailsBar
                         }
-                        .frame(minWidth: 420, minHeight: 420)
-                        .padding()
+                        .frame(minWidth: 440)
 
-                        // Hover info bar at bottom
-                        hoverDetailsBar
+                        // Right: DaisyDisk Storage Breakdown List
+                        daisyDiskBreakdownView(root: root)
+                            .frame(minWidth: 340, maxWidth: 460)
+                            .background(Color(NSColor.windowBackgroundColor))
                     }
-                    .frame(minWidth: 440)
 
-                    // Right: DaisyDisk Storage Breakdown List
-                    daisyDiskBreakdownView(root: root)
-                        .frame(minWidth: 320, maxWidth: 440)
-                        .background(Color(NSColor.windowBackgroundColor))
+                    // Bottom Floating Collector Tray (Select to Delete)
+                    if !appState.collectedNodes.isEmpty {
+                        collectorBottomTray
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
             } else {
                 emptyExplorerView
             }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: appState.collectedNodes.count)
+        .onAppear {
+            appState.refreshMountedDrives()
         }
     }
 
     // MARK: - Top Control Bar
     private var topControlBar: some View {
         HStack(spacing: 12) {
+            // Drive Selector Menu (Supports Internal SSD, USB Pendrives, External HDDs, SD Cards)
+            driveSelectorMenu
+
+            Divider()
+                .frame(height: 18)
+
             // Breadcrumbs Navigation
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    Image(systemName: "internaldrive.fill")
-                        .foregroundColor(.accentColor)
-
                     if appState.breadcrumbTrail.isEmpty {
-                        Text("Storage Explorer")
-                            .font(.system(size: 13, weight: .semibold))
+                        Text("Not Scanned")
+                            .font(.system(size: 13))
                             .foregroundColor(.secondary)
                     } else {
                         ForEach(Array(appState.breadcrumbTrail.enumerated()), id: \.offset) { index, node in
@@ -95,7 +114,7 @@ public struct SunburstCanvasView: View {
             }
             .toggleStyle(.checkbox)
 
-            // Rescan Menu
+            // Rescan / Quick Actions Menu
             Menu {
                 Button("Scan Entire Macintosh HD (/)") {
                     Task { await appState.scanEntireDisk() }
@@ -123,6 +142,50 @@ public struct SunburstCanvasView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Color(NSColor.controlBackgroundColor))
+    }
+
+    // MARK: - Drive Selector Menu
+    private var driveSelectorMenu: some View {
+        Menu {
+            Section("Available Storage Drives") {
+                ForEach(appState.mountedDrives) { drive in
+                    Button(action: {
+                        Task {
+                            await appState.selectAndScanDrive(drive)
+                        }
+                    }) {
+                        HStack {
+                            Image(systemName: drive.iconName)
+                            Text("\(drive.name) (\(drive.formattedTotal))")
+                            if appState.selectedDrive?.id == drive.id {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            Button("Refresh Drives") {
+                appState.refreshMountedDrives()
+            }
+            Button("Choose Any Custom Folder / External Path...") {
+                promptFolderPicker()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: appState.selectedDrive?.iconName ?? "internaldrive.fill")
+                    .foregroundColor(.accentColor)
+                Text(appState.selectedDrive?.name ?? "Select Drive")
+                    .font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9))
+                    .foregroundColor(.secondary)
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
     }
 
     // MARK: - Sunburst Canvas Rendering
@@ -244,24 +307,33 @@ public struct SunburstCanvasView: View {
         return level == 0 ? base : base.opacity(0.7)
     }
 
-    // MARK: - Center Summary
+    // MARK: - Center Summary (Clickable to Go Up)
     private func centerSummaryView(root: FileNode) -> some View {
-        VStack(spacing: 3) {
-            Text(hoveredNode?.formattedSize ?? root.formattedSize)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-            Text(hoveredNode?.name ?? root.name)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: 90)
+        Button(action: {
+            if appState.breadcrumbTrail.count > 1 {
+                appState.navigateBackToBreadcrumb(at: appState.breadcrumbTrail.count - 2)
+            }
+        }) {
+            VStack(spacing: 3) {
+                Text(hoveredNode?.formattedSize ?? root.formattedSize)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundColor(.primary)
+                Text(hoveredNode?.name ?? root.name)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 90)
+            }
+            .frame(width: innerRadius * 1.8, height: innerRadius * 1.8)
+            .background(
+                Circle()
+                    .fill(Color(NSColor.windowBackgroundColor))
+                    .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
+            )
         }
-        .frame(width: innerRadius * 1.8, height: innerRadius * 1.8)
-        .background(
-            Circle()
-                .fill(Color(NSColor.windowBackgroundColor))
-                .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 2)
-        )
+        .buttonStyle(.plain)
+        .help("Click to go up one folder")
     }
 
     // MARK: - DaisyDisk Exact Breakdown View
@@ -281,10 +353,11 @@ public struct SunburstCanvasView: View {
 
             // Items List
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                     ForEach(root.children) { child in
                         let isHiddenSpace = child.name.contains("hidden space")
                         let isSmallerObjects = child.name.contains("smaller objects")
+                        let isSelected = appState.isCollected(child)
                         let itemColor = isHiddenSpace ? Color(red: 0.80, green: 0.25, blue: 0.90) : (isSmallerObjects ? Color.secondary : Color.primary)
 
                         HStack(spacing: 10) {
@@ -304,9 +377,24 @@ public struct SunburstCanvasView: View {
                             Text(child.formattedSize)
                                 .font(.system(size: 15, weight: .regular, design: .rounded))
                                 .foregroundColor(itemColor)
+
+                            // Add to Delete Tray Toggle / Button
+                            if !isHiddenSpace && !isSmallerObjects {
+                                Button(action: {
+                                    appState.toggleCollection(of: child)
+                                }) {
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "plus.circle")
+                                        .foregroundColor(isSelected ? .red : .secondary.opacity(0.6))
+                                        .font(.system(size: 14))
+                                }
+                                .buttonStyle(.plain)
+                                .help(isSelected ? "Remove from delete tray" : "Add to delete tray")
+                            }
                         }
                         .padding(.horizontal, 24)
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 3)
+                        .background(isSelected ? Color.red.opacity(0.12) : Color.clear)
+                        .cornerRadius(6)
                         .contentShape(Rectangle())
                         .onHover { isHovered in
                             if isHovered {
@@ -320,9 +408,22 @@ public struct SunburstCanvasView: View {
                                 appState.drillIntoNode(child)
                             }
                         }
+                        .contextMenu {
+                            Button("Add to Delete Tray") {
+                                appState.toggleCollection(of: child)
+                            }
+                            Divider()
+                            Button("Reveal in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([child.url])
+                            }
+                            Button("Copy Path") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(child.path, forType: .string)
+                            }
+                        }
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, appState.collectedNodes.isEmpty ? 16 : 80)
             }
 
             // Divider before Free Space
@@ -374,6 +475,81 @@ public struct SunburstCanvasView: View {
         }
     }
 
+    // MARK: - Collector Bottom Tray (Select to Delete)
+    private var collectorBottomTray: some View {
+        HStack(spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "trash.circle.fill")
+                    .foregroundColor(.red)
+                    .font(.title3)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("\(appState.collectedNodes.count) items collected")
+                        .font(.system(size: 13, weight: .bold))
+                    Text(ByteFormatter.format(totalCollectedSize))
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            // Scrollable chips of collected items
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(appState.collectedNodes) { node in
+                        HStack(spacing: 4) {
+                            Text(node.name)
+                                .font(.caption2)
+                                .lineLimit(1)
+                            Button(action: {
+                                appState.removeFromCollector(node)
+                            }) {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(Color.gray.opacity(0.18)))
+                    }
+                }
+            }
+
+            Spacer()
+
+            Button("Clear") {
+                appState.clearCollector()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.regular)
+
+            Button(action: {
+                appState.requestCollectorCleanConfirmation()
+            }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "trash.fill")
+                    Text("Delete (\(ByteFormatter.format(totalCollectedSize)))")
+                        .fontWeight(.semibold)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.red)
+            .controlSize(.regular)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(NSColor.windowBackgroundColor))
+                .shadow(color: .black.opacity(0.25), radius: 10, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.red.opacity(0.3), lineWidth: 1.5)
+        )
+        .padding(16)
+    }
+
     // MARK: - Hover Details Bar
     private var hoverDetailsBar: some View {
         HStack {
@@ -405,7 +581,7 @@ public struct SunburstCanvasView: View {
         VStack(spacing: 20) {
             ProgressView()
                 .scaleEffect(1.3)
-            Text("Scanning Entire Mac Storage...")
+            Text("Scanning Storage Drive...")
                 .font(.title3.bold())
 
             if let progress = appState.explorerProgress {
@@ -431,9 +607,9 @@ public struct SunburstCanvasView: View {
                 .foregroundColor(.accentColor)
 
             VStack(spacing: 6) {
-                Text("Complete Mac Storage Visualizer")
+                Text("Complete Mac & Drive Visualizer")
                     .font(.title2.bold())
-                Text("Analyze 100% of your disk capacity from root (/), including hidden files, system data, and APFS snapshots.")
+                Text("Analyze any drive, pendrive, or root system storage with 1-click select to delete.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
