@@ -8,14 +8,19 @@ public struct SidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
             // App Branding Header
             HStack(spacing: 10) {
-                Image(systemName: "internaldrive.fill")
-                    .font(.title2)
-                    .foregroundColor(.accentColor)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.accentColor.gradient)
+                        .frame(width: 32, height: 32)
+                    Image(systemName: "internaldrive.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                }
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("DiskSweep")
                         .font(.headline.bold())
-                    Text("Storage Manager")
+                    Text("Storage & Recovery Manager")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
@@ -52,6 +57,16 @@ public struct SidebarView: View {
                             Text(ByteFormatter.format(total))
                                 .font(.caption2.bold())
                                 .foregroundColor(.accentColor)
+                        } else if tab == .recovery && !appState.recoverySessions.isEmpty {
+                            let count = appState.recoverySessions.reduce(0) { $0 + $1.unrestoredCount }
+                            if count > 0 {
+                                Text("\(count)")
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Color.green.opacity(0.18)))
+                                    .foregroundColor(.green)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -64,12 +79,17 @@ public struct SidebarView: View {
             Divider()
 
             // Safe Trash Reversible Protection Footer
-            HStack(spacing: 8) {
-                Image(systemName: "shield.lefthalf.filled")
-                    .foregroundColor(.green)
-                    .font(.caption)
-                Text("Trash-Safe Reversible Mode")
-                    .font(.caption2)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Image(systemName: "shield.lefthalf.filled")
+                        .foregroundColor(.green)
+                        .font(.caption)
+                    Text("Trash-Safe Reversible Mode")
+                        .font(.caption2.bold())
+                        .foregroundColor(.primary)
+                }
+                Text("All deleted files are recoverable in 1-click.")
+                    .font(.system(size: 10))
                     .foregroundColor(.secondary)
             }
             .padding(14)

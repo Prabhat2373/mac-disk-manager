@@ -7,6 +7,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable {
     case uninstaller = "App Uninstaller"
     case developer = "Developer Tools"
     case duplicates = "Duplicate Finder"
+    case recovery = "Recovery Vault"
     case settings = "Licensing & About"
 
     public var id: String { rawValue }
@@ -18,8 +19,29 @@ public enum NavigationTab: String, CaseIterable, Identifiable {
         case .uninstaller: return "trash.circle.fill"
         case .developer: return "hammer.fill"
         case .duplicates: return "square.on.square.fill"
+        case .recovery: return "arrow.uturn.backward.circle.fill"
         case .settings: return "gearshape.fill"
         }
+    }
+}
+
+public struct ConfirmationContext: Identifiable {
+    public let id = UUID()
+    public let title: String
+    public let subtitle: String
+    public let candidates: [PreDeleteCandidate]
+    public let onConfirmAction: @MainActor () async -> Void
+
+    public init(
+        title: String,
+        subtitle: String,
+        candidates: [PreDeleteCandidate],
+        onConfirmAction: @escaping @MainActor () async -> Void
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.candidates = candidates
+        self.onConfirmAction = onConfirmAction
     }
 }
 
@@ -56,16 +78,30 @@ public final class AppState: ObservableObject {
     @Published public var duplicateGroups: [DuplicateGroup] = []
     @Published public var duplicateScanStatus = ""
 
+    // Recovery Vault State
+    @Published public var recoverySessions: [RecoverySession] = []
+
+    // Modal Confirmation State
+    @Published public var activeConfirmation: ConfirmationContext?
+
     // Licensing State
     @AppStorage("isProLicenseActivated") public var isProLicensed: Bool = false
     @AppStorage("licenseKey") public var licenseKey: String = ""
 
     public init() {
         refreshDiskOverview()
+        reloadRecoverySessions()
     }
 
     public func refreshDiskOverview() {
         self.diskOverview = DiskOverview.currentSystemDisk()
+    }
+
+    public func reloadRecoverySessions() {
+        Task {
+            let sessions = await RecoveryManager.shared.loadSessions()
+            self.recoverySessions = sessions
+        }
     }
 
     // MARK: - Actions
@@ -124,6 +160,101 @@ public final class AppState: ObservableObject {
         breadcrumbTrail = Array(breadcrumbTrail.prefix(through: index))
     }
 
+    // MARK: - Safe Confirmation Triggers
+
+    public func requestSmartCleanConfirmation() {
+        var candidates: [PreDeleteCandidate] = []
+        for item in junkItems {
+            for file in item.files where file.isSelected {
+                candidates.append(PreDeleteCandidate(
+                    url: file.url,
+                    name: file.name,
+                    size: file.size,
+                    category: item.category
+                ))
+            }
+        }
+        guard !candidates.isEmpty else { return }
+
+        self.activeConfirmation = ConfirmationContext(
+            title: "Confirm Smart Cleanup",
+            subtitle: "Clean safe application caches, temporary files, and crash logs.",
+            candidates: candidates
+        ) { [weak self] in
+            await self?.executeSmartClean()
+        }
+    }
+
+    public func requestDeveloperCleanConfirmation() {
+        var candidates: [PreDeleteCandidate] = []
+        for item in developerItems {
+            for file in item.files where file.isSelected {
+                candidates.append(PreDeleteCandidate(
+                    url: file.url,
+                    name: file.name,
+                    size: file.size,
+                    category: item.category
+                ))
+            }
+        }
+        guard !candidates.isEmpty else { return }
+
+        self.activeConfirmation = ConfirmationContext(
+            title: "Confirm Developer Clean",
+            subtitle: "Clean selected Xcode build caches, archives, and simulators.",
+            candidates: candidates
+        ) { [weak self] in
+            await self?.executeDeveloperClean()
+        }
+    }
+
+    public func requestAppUninstallConfirmation(_ app: InstalledApp) {
+        var candidates: [PreDeleteCandidate] = [
+            PreDeleteCandidate(url: app.appURL, name: "\(app.name).app", size: app.binarySize, category: .applications)
+        ]
+        for residual in app.residualFiles where residual.isSelected {
+            candidates.append(PreDeleteCandidate(
+                url: residual.url,
+                name: "\(residual.name) (\(residual.locationDescription))",
+                size: residual.size,
+                category: .appResiduals
+            ))
+        }
+
+        self.activeConfirmation = ConfirmationContext(
+            title: "Uninstall \(app.name)?",
+            subtitle: "Completely remove the app and its linked data folders from your Mac.",
+            candidates: candidates
+        ) { [weak self] in
+            await self?.uninstallApp(app)
+        }
+    }
+
+    public func requestDuplicateRemovalConfirmation() {
+        var candidates: [PreDeleteCandidate] = []
+        for group in duplicateGroups {
+            for file in group.files where file.isMarkedForDeletion {
+                candidates.append(PreDeleteCandidate(
+                    url: file.url,
+                    name: file.name,
+                    size: file.size,
+                    category: .duplicates
+                ))
+            }
+        }
+        guard !candidates.isEmpty else { return }
+
+        self.activeConfirmation = ConfirmationContext(
+            title: "Remove Duplicate Copies",
+            subtitle: "One original file from each group will be kept safe.",
+            candidates: candidates
+        ) { [weak self] in
+            await self?.removeDuplicates()
+        }
+    }
+
+    // MARK: - Execution
+
     public func executeSmartClean() async {
         isCleaning = true
         var targetURLs: [URL] = []
@@ -135,14 +266,18 @@ public final class AppState: ObservableObject {
         }
 
         let deletionManager = DeletionManager()
-        let result = await deletionManager.recycleItems(at: targetURLs)
+        let result = await deletionManager.recycleItems(
+            at: targetURLs,
+            sessionName: "Smart Safe Cleanup",
+            category: .userCache
+        )
 
         self.lastCleanResult = result
         self.showCleanSuccessModal = true
         self.isCleaning = false
 
-        // Re-scan and refresh
         await scanSmartClean()
+        reloadRecoverySessions()
         refreshDiskOverview()
     }
 
@@ -157,13 +292,18 @@ public final class AppState: ObservableObject {
         }
 
         let deletionManager = DeletionManager()
-        let result = await deletionManager.recycleItems(at: targetURLs)
+        let result = await deletionManager.recycleItems(
+            at: targetURLs,
+            sessionName: "Developer Cache Sweep",
+            category: .developer
+        )
 
         self.lastCleanResult = result
         self.showCleanSuccessModal = true
         self.isCleaning = false
 
         await scanDeveloperTools()
+        reloadRecoverySessions()
         refreshDiskOverview()
     }
 
@@ -175,13 +315,18 @@ public final class AppState: ObservableObject {
         }
 
         let deletionManager = DeletionManager()
-        let result = await deletionManager.recycleItems(at: targetURLs)
+        let result = await deletionManager.recycleItems(
+            at: targetURLs,
+            sessionName: "App Uninstall: \(app.name)",
+            category: .appResiduals
+        )
 
         self.lastCleanResult = result
         self.showCleanSuccessModal = true
         self.isCleaning = false
 
         await scanApps()
+        reloadRecoverySessions()
         refreshDiskOverview()
     }
 
@@ -207,13 +352,37 @@ public final class AppState: ObservableObject {
         }
 
         let deletionManager = DeletionManager()
-        let result = await deletionManager.recycleItems(at: targetURLs)
+        let result = await deletionManager.recycleItems(
+            at: targetURLs,
+            sessionName: "Duplicate Copies Purge",
+            category: .duplicates
+        )
 
         self.lastCleanResult = result
         self.showCleanSuccessModal = true
         self.isCleaning = false
 
-        // Filter out deleted files from state
+        reloadRecoverySessions()
         refreshDiskOverview()
+    }
+
+    // MARK: - Recovery Actions
+
+    public func restoreSingleItem(_ item: RecoverableItem) async throws {
+        try await RecoveryManager.shared.restoreItem(item)
+        reloadRecoverySessions()
+        refreshDiskOverview()
+    }
+
+    public func restoreSession(_ session: RecoverySession) async -> Int {
+        do {
+            let count = try await RecoveryManager.shared.restoreEntireSession(sessionID: session.id)
+            reloadRecoverySessions()
+            refreshDiskOverview()
+            return count
+        } catch {
+            print("Failed to restore session: \(error)")
+            return 0
+        }
     }
 }

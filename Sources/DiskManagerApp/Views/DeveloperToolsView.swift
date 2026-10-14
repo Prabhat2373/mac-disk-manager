@@ -38,20 +38,6 @@ public struct DeveloperToolsView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Clean Developer Caches?",
-            isPresented: $showingConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Clean Selected (\(ByteFormatter.format(totalDevReclaimable)))", role: .destructive) {
-                Task {
-                    await appState.executeDeveloperClean()
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Selected developer build caches will be recycled safely to Trash. Your projects can rebuild or reinstall dependencies at any time.")
-        }
     }
 
     private var headerBar: some View {
@@ -78,7 +64,7 @@ public struct DeveloperToolsView: View {
                 .padding(.trailing, 16)
 
                 Button(action: {
-                    showingConfirmation = true
+                    appState.requestDeveloperCleanConfirmation()
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: "hammer.fill")

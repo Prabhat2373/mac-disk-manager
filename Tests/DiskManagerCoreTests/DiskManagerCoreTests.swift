@@ -27,7 +27,6 @@ final class DiskManagerCoreTests: XCTestCase {
     }
 
     func testFastScannerHierarchy() async throws {
-        // Create test folder hierarchy
         let subDirA = tempDirectory.appendingPathComponent("SubDirA")
         let subDirB = tempDirectory.appendingPathComponent("SubDirB")
         try FileManager.default.createDirectory(at: subDirA, withIntermediateDirectories: true)
@@ -46,7 +45,6 @@ final class DiskManagerCoreTests: XCTestCase {
 
         XCTAssertEqual(rootNode.size, 20000)
         XCTAssertEqual(rootNode.children.count, 2)
-        // Check sorting (largest first)
         XCTAssertEqual(rootNode.children[0].name, "SubDirB")
         XCTAssertEqual(rootNode.children[1].name, "SubDirA")
     }
@@ -59,7 +57,7 @@ final class DiskManagerCoreTests: XCTestCase {
         let fileB = dupDir.appendingPathComponent("copy1.bin")
         let fileC = dupDir.appendingPathComponent("unique.bin")
 
-        let dupData = Data(repeating: 42, count: 120_000) // 120KB
+        let dupData = Data(repeating: 42, count: 120_000)
         let uniqueData = Data(repeating: 99, count: 120_000)
 
         try dupData.write(to: fileA)
@@ -75,15 +73,46 @@ final class DiskManagerCoreTests: XCTestCase {
         XCTAssertEqual(duplicates.first?.reclaimableSize, 120_000)
     }
 
-    func testSafeTrashRecycling() async throws {
-        let testFile = tempDirectory.appendingPathComponent("trash_me.txt")
-        try "Delete me safely".data(using: .utf8)?.write(to: testFile)
+    func testSystemSafeguards() {
+        // Critical system paths must be protected
+        XCTAssertTrue(SystemSafeguards.isProtected(url: URL(fileURLWithPath: "/System")))
+        XCTAssertTrue(SystemSafeguards.isProtected(url: URL(fileURLWithPath: "/usr/bin")))
+        XCTAssertTrue(SystemSafeguards.isProtected(url: URL(fileURLWithPath: "/Library/Keychains")))
+        XCTAssertTrue(SystemSafeguards.isProtected(url: URL(fileURLWithPath: "\(NSHomeDirectory())/.ssh/id_rsa")))
+        XCTAssertTrue(SystemSafeguards.isProtected(url: URL(fileURLWithPath: "\(NSHomeDirectory())/Library/Preferences/com.apple.finder.plist")))
+
+        // Standard user caches should not be protected
+        XCTAssertFalse(SystemSafeguards.isProtected(url: URL(fileURLWithPath: "\(NSHomeDirectory())/Library/Caches/SampleApp")))
+    }
+
+    func testSafeTrashRecyclingAndRecovery() async throws {
+        let testFile = tempDirectory.appendingPathComponent("test_recovery.txt")
+        let testContent = "Important user data to be recovered"
+        try testContent.data(using: .utf8)?.write(to: testFile)
 
         let deletionManager = DeletionManager()
-        let result = await deletionManager.recycleItems(at: [testFile])
+        let result = await deletionManager.recycleItems(
+            at: [testFile],
+            sessionName: "Unit Test Session",
+            category: .documents
+        )
 
         XCTAssertEqual(result.successfulCount, 1)
         XCTAssertEqual(result.failedCount, 0)
+        XCTAssertEqual(result.protectedSkippedCount, 0)
         XCTAssertFalse(FileManager.default.fileExists(atPath: testFile.path))
+
+        // Check that recovery session was saved
+        let sessions = await RecoveryManager.shared.loadSessions()
+        let matchingSession = sessions.first { $0.id == result.sessionID }
+        XCTAssertNotNil(matchingSession)
+
+        if let recoverable = matchingSession?.items.first {
+            // Restore file back to original location
+            try await RecoveryManager.shared.restoreItem(recoverable)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: testFile.path))
+            let restoredData = try String(contentsOf: testFile, encoding: .utf8)
+            XCTAssertEqual(restoredData, testContent)
+        }
     }
 }

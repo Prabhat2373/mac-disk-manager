@@ -3,7 +3,6 @@ import DiskManagerCore
 
 public struct SmartCleanerView: View {
     @ObservedObject var appState: AppState
-    @State private var showingConfirmation = false
 
     public var totalReclaimable: Int64 {
         appState.junkItems.reduce(0) { $0 + $1.selectedSize }
@@ -41,29 +40,19 @@ public struct SmartCleanerView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Move Selected Files to Trash?",
-            isPresented: $showingConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Move to Trash (\(ByteFormatter.format(totalReclaimable)))", role: .destructive) {
-                Task {
-                    await appState.executeSmartClean()
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("All items will be moved safely to your macOS Trash. You can review or restore them at any time.")
-        }
     }
 
     // MARK: - Header Banner
     private var headerBanner: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Smart Safe Cleanup")
-                    .font(.title2.bold())
-                Text("Zero risk: Clears temporary application caches, logs, and trash.")
+                HStack(spacing: 8) {
+                    Text("Smart Safe Cleanup")
+                        .font(.title2.bold())
+                    Image(systemName: "shield.checkerboard")
+                        .foregroundColor(.accentColor)
+                }
+                Text("Zero risk: Clears temporary application caches, logs, and trash safely.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -82,7 +71,7 @@ public struct SmartCleanerView: View {
                 .padding(.trailing, 16)
 
                 Button(action: {
-                    showingConfirmation = true
+                    appState.requestSmartCleanConfirmation()
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: "trash.fill")
@@ -227,14 +216,5 @@ public struct SmartCleanerView: View {
             .controlSize(.large)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-extension NSColor {
-    static var cardBackgroundColor: NSColor {
-        NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ?
-            NSColor(white: 0.15, alpha: 1.0) : NSColor.white
-        }
     }
 }

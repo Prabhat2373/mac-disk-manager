@@ -4,8 +4,6 @@ import DiskManagerCore
 public struct AppUninstallerView: View {
     @ObservedObject var appState: AppState
     @State private var searchText = ""
-    @State private var showingUninstallConfirm = false
-    @State private var appToUninstall: InstalledApp?
 
     public var filteredApps: [InstalledApp] {
         if searchText.isEmpty {
@@ -98,29 +96,17 @@ public struct AppUninstallerView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Uninstall \(appToUninstall?.name ?? "Application")?",
-            isPresented: $showingUninstallConfirm,
-            titleVisibility: .visible
-        ) {
-            if let target = appToUninstall {
-                Button("Move App & Residuals to Trash (\(target.formattedTotalSize))", role: .destructive) {
-                    Task {
-                        await appState.uninstallApp(target)
-                    }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This will move the application and all its configuration, caches, and Application Support files into your macOS Trash.")
-        }
     }
 
     private var headerBar: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text("App Uninstaller & Residual Hunter")
-                    .font(.title2.bold())
+                HStack(spacing: 8) {
+                    Text("App Uninstaller & Residual Hunter")
+                        .font(.title2.bold())
+                    Image(systemName: "trash.circle")
+                        .foregroundColor(.accentColor)
+                }
                 Text("Delete apps completely without leaving hidden plists or gigabytes of caches.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
@@ -172,8 +158,7 @@ public struct AppUninstallerView: View {
                 Spacer()
 
                 Button(action: {
-                    appToUninstall = app
-                    showingUninstallConfirm = true
+                    appState.requestAppUninstallConfirmation(app)
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: "trash")

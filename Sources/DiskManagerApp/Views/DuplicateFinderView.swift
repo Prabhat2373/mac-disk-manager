@@ -38,20 +38,6 @@ public struct DuplicateFinderView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Move Duplicate Copies to Trash?",
-            isPresented: $showingConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Trash Duplicates (\(ByteFormatter.format(totalReclaimable)))", role: .destructive) {
-                Task {
-                    await appState.removeDuplicates()
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("One original file from each group will be kept safe. Only duplicate copies marked for deletion will be moved to macOS Trash.")
-        }
     }
 
     private var headerBar: some View {
@@ -78,7 +64,7 @@ public struct DuplicateFinderView: View {
                 .padding(.trailing, 16)
 
                 Button(action: {
-                    showingConfirm = true
+                    appState.requestDuplicateRemovalConfirmation()
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: "trash.fill")
