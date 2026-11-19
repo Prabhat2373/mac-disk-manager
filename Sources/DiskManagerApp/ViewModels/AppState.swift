@@ -1,13 +1,22 @@
 import SwiftUI
 import DiskManagerCore
 
+public enum NavigationSection: String, CaseIterable, Identifiable {
+    case storage = "STORAGE"
+    case cleanup = "CLEANUP"
+    case rescue = "RECOVERY & REPAIR"
+    case preferences = "SETTINGS"
+
+    public var id: String { rawValue }
+}
+
 public enum NavigationTab: String, CaseIterable, Identifiable {
     case explorer = "Storage Explorer"
     case cleaner = "Smart Cleaner"
     case uninstaller = "App Uninstaller"
     case developer = "Developer Tools"
     case duplicates = "Duplicate Finder"
-    case recovery = "Recovery Vault"
+    case recovery = "Rescue & Repair"
     case settings = "Licensing & About"
 
     public var id: String { rawValue }
@@ -16,11 +25,43 @@ public enum NavigationTab: String, CaseIterable, Identifiable {
         switch self {
         case .explorer: return "chart.pie.fill"
         case .cleaner: return "sparkles"
-        case .uninstaller: return "trash.circle.fill"
+        case .uninstaller: return "trash.fill"
         case .developer: return "hammer.fill"
         case .duplicates: return "square.on.square.fill"
-        case .recovery: return "arrow.uturn.backward.circle.fill"
+        case .recovery: return "lifepreserver.fill"
         case .settings: return "gearshape.fill"
+        }
+    }
+
+    public var section: NavigationSection {
+        switch self {
+        case .explorer:
+            return .storage
+        case .cleaner, .uninstaller, .developer, .duplicates:
+            return .cleanup
+        case .recovery:
+            return .rescue
+        case .settings:
+            return .preferences
+        }
+    }
+
+    public var badgeColors: [Color] {
+        switch self {
+        case .explorer:
+            return [Color.blue, Color(red: 0.1, green: 0.45, blue: 0.95)]
+        case .cleaner:
+            return [Color.orange, Color(red: 0.95, green: 0.45, blue: 0.15)]
+        case .uninstaller:
+            return [Color.red, Color(red: 0.85, green: 0.2, blue: 0.35)]
+        case .developer:
+            return [Color.indigo, Color(red: 0.4, green: 0.3, blue: 0.85)]
+        case .duplicates:
+            return [Color.teal, Color(red: 0.15, green: 0.7, blue: 0.75)]
+        case .recovery:
+            return [Color(red: 0.12, green: 0.72, blue: 0.65), Color(red: 0.08, green: 0.55, blue: 0.82)]
+        case .settings:
+            return [Color.gray, Color(red: 0.45, green: 0.48, blue: 0.52)]
         }
     }
 }
@@ -61,6 +102,8 @@ public final class AppState: ObservableObject {
     @Published public var breadcrumbTrail: [FileNode] = []
     @Published public var explorerProgress: ScanProgress?
     @Published public var showHiddenFilesInExplorer = true
+    @Published public var explorerSortOption: ExplorerSortOption = .sizeDescending
+    @Published public var isExpandingNode = false
 
     // Explorer Collector Tray (Select to delete)
     @Published public var collectedNodes: [FileNode] = []
@@ -89,17 +132,78 @@ public final class AppState: ObservableObject {
     // Recovery Vault State
     @Published public var recoverySessions: [RecoverySession] = []
 
+    // File Repair Studio State
+    @Published public var repairDiagnosis: CorruptionDiagnosis?
+    @Published public var isDiagnosingFile = false
+    @Published public var isRepairingFile = false
+    @Published public var lastRepairResult: RepairResult?
+    @Published public var referenceVideoURL: URL?
+
+    // Unsaved Drafts / Lost Files State
+    @Published public var isScanningLostFiles = false
+    @Published public var lostFiles: [LostFileItem] = []
+    @Published public var lastRecoveredFileURL: URL?
+
+    // APFS Snapshot State
+    @Published public var isScanningSnapshots = false
+    @Published public var mountedSnapshotURL: URL?
+
     // Modal Confirmation State
     @Published public var activeConfirmation: ConfirmationContext?
 
+    // Safety Stopper State (Industry Standard Protection)
+    @Published public var safetyAlertMessage: String?
+    @Published public var showSafetyAlert: Bool = false
+
+    // QuickLook State (Spacebar file preview)
+    @Published public var quickLookURL: URL?
+
+    // APFS Snapshots & Hidden Space State (DaisyDisk Parity)
+    @Published public var localSnapshots: [APFSSnapshot] = []
+    @Published public var purgeableSpaceBytes: Int64 = 0
+    @Published public var isThinningSnapshots = false
+    @Published public var showHiddenSpaceSheet: Bool = false
+
     // Licensing State
-    @AppStorage("isProLicenseActivated") public var isProLicensed: Bool = false
-    @AppStorage("licenseKey") public var licenseKey: String = ""
+    @Published public var licenseStatus: LicenseStatus = LicenseManager.shared.currentStatus()
+    @Published public var quotaExceededMessage: String?
+    @Published public var showUpgradeModal: Bool = false
+    @Published public var showOnboarding: Bool = false
+    @Published public var showLicenseActivationModal: Bool = false
+
+    public var isProLicensed: Bool {
+        licenseStatus.plan.isPro
+    }
+
+    public var licenseKey: String {
+        licenseStatus.key ?? ""
+    }
+
+    public func refreshLicenseStatus() {
+        self.licenseStatus = LicenseManager.shared.currentStatus()
+    }
+
+    public func activateLicense(key: String, email: String? = nil) -> (success: Bool, message: String) {
+        let result = LicenseManager.shared.activate(key: key, email: email)
+        refreshLicenseStatus()
+        return result
+    }
+
+    public func deactivateLicense() {
+        LicenseManager.shared.deactivate()
+        refreshLicenseStatus()
+    }
 
     public init() {
         refreshDiskOverview()
         refreshMountedDrives()
         reloadRecoverySessions()
+        refreshLicenseStatus()
+        
+        let hasSeenOnboarding = UserDefaults.standard.bool(forKey: "com.disksweep.hasCompletedOnboarding")
+        if !hasSeenOnboarding {
+            self.showOnboarding = true
+        }
     }
 
     public func refreshDiskOverview() {
@@ -154,7 +258,7 @@ public final class AppState: ObservableObject {
         do {
             let root = try await scanner.scanEntireStorage(
                 diskOverview: self.diskOverview,
-                maxDepth: 4,
+                maxDepth: 6,
                 includeHiddenFiles: showHiddenFilesInExplorer
             ) { [weak self] progress in
                 Task { @MainActor in
@@ -176,7 +280,7 @@ public final class AppState: ObservableObject {
         do {
             let root = try await scanner.scan(
                 directoryURL: url,
-                maxDepth: 4,
+                maxDepth: 5,
                 includeHiddenFiles: showHiddenFilesInExplorer
             ) { [weak self] progress in
                 Task { @MainActor in
@@ -201,18 +305,55 @@ public final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Collector Tray (Select to Delete)
+    // MARK: - Collector Tray (Select to Delete with Safety Stoppers)
 
     public func toggleCollection(of node: FileNode) {
-        // Prevent collecting virtual summary nodes
-        if node.name.contains("hidden space") || node.name.contains("smaller objects") {
+        // Tapping hidden space opens the APFS Snapshot & Purgeable Space Inspector
+        if node.name.contains("hidden space") {
+            self.showHiddenSpaceSheet = true
             return
         }
+        if node.name.contains("smaller objects") {
+            return
+        }
+
+        // Industry Standard Safety Stopper Check (DaisyDisk parity)
+        let assessment = SystemSafeguards.assess(url: node.url)
+        if assessment.isBlocked {
+            self.safetyAlertMessage = "'\(node.name)' is needed by macOS and cannot be deleted."
+            self.showSafetyAlert = true
+            NSSound.beep()
+            return
+        }
+
         if let index = collectedNodes.firstIndex(where: { $0.id == node.id }) {
             collectedNodes.remove(at: index)
         } else {
             collectedNodes.append(node)
         }
+    }
+
+    public func previewNode(_ node: FileNode) {
+        self.quickLookURL = node.url
+    }
+
+    public func loadSnapshotsAndPurgeableSpace() async {
+        let mount = selectedDrive?.url.path ?? "/"
+        let snapshots = await SnapshotManager.shared.listLocalSnapshots(mountPoint: mount)
+        let purgeable = SnapshotManager.shared.queryPurgeableSpace(for: selectedDrive?.url ?? URL(fileURLWithPath: "/"))
+        self.localSnapshots = snapshots
+        self.purgeableSpaceBytes = purgeable
+    }
+
+    public func thinLocalSnapshots() async -> Bool {
+        isThinningSnapshots = true
+        let mount = selectedDrive?.url.path ?? "/"
+        let success = await SnapshotManager.shared.thinSnapshots(mountPoint: mount)
+        await loadSnapshotsAndPurgeableSpace()
+        refreshDiskOverview()
+        refreshMountedDrives()
+        isThinningSnapshots = false
+        return success
     }
 
     public func isCollected(_ node: FileNode) -> Bool {
@@ -244,6 +385,14 @@ public final class AppState: ObservableObject {
     }
 
     public func executeCollectorClean() async {
+        let targetSize = collectedNodes.reduce(0) { $0 + $1.size }
+        let check = LicenseManager.shared.canClean(bytes: targetSize)
+        if !check.allowed {
+            self.quotaExceededMessage = check.reason
+            self.showUpgradeModal = true
+            return
+        }
+
         isCleaning = true
         let targetURLs = collectedNodes.map { $0.url }
 
@@ -253,6 +402,9 @@ public final class AppState: ObservableObject {
             sessionName: "Storage Explorer Cleanup",
             category: .other
         )
+
+        LicenseManager.shared.recordCleanedBytes(result.bytesFreed)
+        refreshLicenseStatus()
 
         self.lastCleanResult = result
         self.showCleanSuccessModal = true
@@ -266,10 +418,44 @@ public final class AppState: ObservableObject {
         refreshDiskOverview()
     }
 
+    public func expandNode(_ node: FileNode, force: Bool = false) async {
+        guard node.isDirectory else { return }
+        guard node.children.isEmpty || force else { return }
+
+        isExpandingNode = true
+        let scanner = FastScanner()
+        do {
+            let expandedSubtree = try await scanner.scan(
+                directoryURL: node.url,
+                maxDepth: 4,
+                includeHiddenFiles: showHiddenFilesInExplorer
+            )
+            node.children = expandedSubtree.children
+            if expandedSubtree.size > 0 {
+                node.size = expandedSubtree.size
+            }
+            node.fileCount = expandedSubtree.fileCount
+            node.sortChildrenBySize()
+
+            if self.currentExplorationNode?.id == node.id {
+                self.currentExplorationNode = node
+            }
+        } catch {
+            print("Failed expanding node: \(error)")
+        }
+        isExpandingNode = false
+    }
+
     public func drillIntoNode(_ node: FileNode) {
         guard node.isDirectory else { return }
         currentExplorationNode = node
         breadcrumbTrail.append(node)
+
+        if node.children.isEmpty {
+            Task {
+                await expandNode(node)
+            }
+        }
     }
 
     public func navigateBackToBreadcrumb(at index: Int) {
@@ -295,8 +481,8 @@ public final class AppState: ObservableObject {
         guard !candidates.isEmpty else { return }
 
         self.activeConfirmation = ConfirmationContext(
-            title: "Confirm Smart Cleanup",
-            subtitle: "Clean safe application caches, temporary files, and crash logs.",
+            title: "Clean Selected Items?",
+            subtitle: "These files will be moved to your Mac's Trash.",
             candidates: candidates
         ) { [weak self] in
             await self?.executeSmartClean()
@@ -318,8 +504,8 @@ public final class AppState: ObservableObject {
         guard !candidates.isEmpty else { return }
 
         self.activeConfirmation = ConfirmationContext(
-            title: "Confirm Developer Clean",
-            subtitle: "Clean selected Xcode build caches, archives, and simulators.",
+            title: "Clean Developer Caches?",
+            subtitle: "Selected build files will be moved to Trash.",
             candidates: candidates
         ) { [weak self] in
             await self?.executeDeveloperClean()
@@ -374,6 +560,14 @@ public final class AppState: ObservableObject {
     // MARK: - Execution
 
     public func executeSmartClean() async {
+        let totalSelectedBytes = junkItems.reduce(0) { $0 + $1.selectedSize }
+        let check = LicenseManager.shared.canClean(bytes: totalSelectedBytes)
+        if !check.allowed {
+            self.quotaExceededMessage = check.reason
+            self.showUpgradeModal = true
+            return
+        }
+
         isCleaning = true
         var targetURLs: [URL] = []
 
@@ -389,6 +583,9 @@ public final class AppState: ObservableObject {
             sessionName: "Smart Safe Cleanup",
             category: .userCache
         )
+
+        LicenseManager.shared.recordCleanedBytes(result.bytesFreed)
+        refreshLicenseStatus()
 
         self.lastCleanResult = result
         self.showCleanSuccessModal = true
@@ -482,6 +679,51 @@ public final class AppState: ObservableObject {
 
         reloadRecoverySessions()
         refreshDiskOverview()
+    }
+
+    // MARK: - File Repair Studio & Lost File Rescue Actions
+
+    public func diagnoseFileForRepair(fileURL: URL) async {
+        isDiagnosingFile = true
+        lastRepairResult = nil
+        let diagnosis = await FileRepairEngine.shared.diagnose(fileURL: fileURL)
+        self.repairDiagnosis = diagnosis
+        self.isDiagnosingFile = false
+    }
+
+    public func repairSelectedFile(fileURL: URL) async {
+        isRepairingFile = true
+        let result = await FileRepairEngine.shared.repair(
+            fileURL: fileURL,
+            referenceFileURL: referenceVideoURL
+        )
+        self.lastRepairResult = result
+        self.isRepairingFile = false
+    }
+
+    public func scanLostFiles() async {
+        isScanningLostFiles = true
+        let items = await LostFileScanner.shared.scanUnsavedVaults()
+        self.lostFiles = items
+        self.isScanningLostFiles = false
+    }
+
+    public func recoverLostFile(_ item: LostFileItem) async -> URL? {
+        do {
+            let recoveredURL = try await LostFileScanner.shared.recoverFile(item: item)
+            self.lastRecoveredFileURL = recoveredURL
+            return recoveredURL
+        } catch {
+            print("Failed to recover file: \(error)")
+            return nil
+        }
+    }
+
+    public func refreshLocalSnapshots() async {
+        isScanningSnapshots = true
+        let snapshots = await APFSSnapshotRescue.shared.fetchAvailableSnapshots()
+        self.localSnapshots = snapshots
+        self.isScanningSnapshots = false
     }
 
     // MARK: - Recovery Actions

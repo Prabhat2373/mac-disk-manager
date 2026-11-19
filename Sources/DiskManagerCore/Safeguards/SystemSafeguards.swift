@@ -1,4 +1,17 @@
 import Foundation
+import AppKit
+
+public struct SafetyAssessment: Sendable {
+    public let level: SafetyLevel
+    public let isBlocked: Bool
+    public let reason: String?
+
+    public init(level: SafetyLevel, isBlocked: Bool, reason: String? = nil) {
+        self.level = level
+        self.isBlocked = isBlocked
+        self.reason = reason
+    }
+}
 
 public struct SystemSafeguards: Sendable {
     /// Whitelist of system critical directory prefixes that can NEVER be deleted or modified
@@ -14,7 +27,9 @@ public struct SystemSafeguards: Sendable {
         "/Library/Apple",
         "/Library/SystemExtensions",
         "/Library/Security",
-        "/Library/Keychains"
+        "/Library/Keychains",
+        "/Library/KernelExtensions",
+        "/Library/CoreMediaIO"
     ]
 
     /// Suffixes and sensitive configuration names that are strictly protected
@@ -22,72 +37,117 @@ public struct SystemSafeguards: Sendable {
         ".ssh",
         ".gnupg",
         ".aws",
+        ".azure",
+        ".kube",
+        ".docker",
         ".password-store",
         "keychain-db",
         "login.keychain",
         "login.keychain-db"
     ]
 
-    /// Evaluates whether a file or directory is strictly protected by system safeguards
+    /// Vital user data containers and libraries that require strict caution or protection
+    private static let userVitalFolderNames: Set<String> = [
+        "Desktop",
+        "Documents",
+        "Pictures",
+        "Music",
+        "Movies",
+        "Downloads"
+    ]
+
+    /// Evaluates whether a file or directory is strictly protected by safety stoppers
     public static func isProtected(url: URL) -> Bool {
+        assess(url: url).isBlocked
+    }
+
+    /// Full safety assessment classifying items into Safe, Caution, or Blocked
+    public static func assess(url: URL) -> SafetyAssessment {
         let path = url.standardizedFileURL.path
 
-        // Check if root or essential mount point
-        if path == "/" || path == "/Users" || path == "/Applications" || path == "/Library" {
-            return true
+        // 1. Root / Mount point protection
+        if path == "/" || path == "/Users" || path == "/Applications" || path == "/Library" || path == "/Volumes" {
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Root operating system mount point.")
         }
 
-        // Check user home root
+        // 2. User home root protection
         let homePath = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
         if path == homePath {
-            return true
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Current user home directory root.")
         }
 
-        // Check critical macOS OS system paths
+        // 3. User top-level vital personal folders (e.g. ~/Documents itself, not individual files inside)
+        for folder in userVitalFolderNames {
+            let vitalPath = (homePath as NSString).appendingPathComponent(folder)
+            if path == vitalPath {
+                return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Primary macOS '\(folder)' user folder cannot be deleted.")
+            }
+        }
+
+        // 4. Critical macOS System Integrity Protection (SIP) paths
         for prefix in systemCriticalPrefixes {
             if path == prefix || path.hasPrefix(prefix + "/") {
-                return true
+                return SafetyAssessment(level: .blocked, isBlocked: true, reason: "System component required by macOS.")
             }
         }
 
-        // Check Apple system preference files
-        if path.contains("/Library/Preferences/com.apple.") {
-            return true
+        // 5. Active Running Applications check (prevents corrupting active software)
+        let runningApps = NSWorkspace.shared.runningApplications
+        for app in runningApps {
+            if let bundleURL = app.bundleURL {
+                let bundlePath = bundleURL.standardizedFileURL.path
+                if path == bundlePath || path.hasPrefix(bundlePath + "/") {
+                    let appName = app.localizedName ?? "Application"
+                    return SafetyAssessment(level: .blocked, isBlocked: true, reason: "'\(appName)' is currently running. Quit the app before attempting to modify it.")
+                }
+            }
         }
 
-        // Check user keychains and secrets
-        if path.contains("/Library/Keychains") {
-            return true
-        }
-
-        // Check sensitive security credentials
+        // 6. Security credentials, keychains, SSH keys
         let lastComponent = url.lastPathComponent.lowercased()
         for pattern in sensitiveNamePatterns {
-            if lastComponent == pattern || path.contains("/" + pattern + "/") {
-                return true
+            if lastComponent == pattern || path.contains("/" + pattern + "/") || path.hasSuffix("/" + pattern) {
+                return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Protected security credentials, keychains, or encryption keys.")
             }
         }
 
-        return false
+        // 7. Apple system preferences & Mail/Messages databases
+        if path.contains("/Library/Preferences/com.apple.") {
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Protected macOS system preference configuration.")
+        }
+        if path.contains("/Library/Mail") || path.contains("/Library/Messages") {
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "macOS Mail and Messages database.")
+        }
+        if path.contains("/Library/Mobile Documents") && (path.hasSuffix("/Mobile Documents") || path.hasSuffix("/com~apple~CloudDocs")) {
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "iCloud Drive root storage container.")
+        }
+
+        // 8. Time Machine backups
+        if path.hasSuffix(".backupbundle") || path.hasSuffix(".sparsebundle") || path.contains("Backups.backupdb") {
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Time Machine backup volume.")
+        }
+
+        // 9. Git version control history (.git)
+        if lastComponent == ".git" || path.hasSuffix("/.git") {
+            return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Git version control repository history.")
+        }
+
+        // 10. Photo / Media Libraries (Caution)
+        if lastComponent.hasSuffix(".photoslibrary") || lastComponent.hasSuffix(".musiclibrary") {
+            return SafetyAssessment(level: .caution, isBlocked: false, reason: "Primary media library bundle.")
+        }
+
+        // 11. Caution for active Documents or Projects
+        if path.hasPrefix(homePath + "/Documents") || path.hasPrefix(homePath + "/Desktop") {
+            return SafetyAssessment(level: .caution, isBlocked: false, reason: "User document or workspace file.")
+        }
+
+        // 12. Safe to clean (Caches, Logs, Trash, DerivedData, temp downloads)
+        return SafetyAssessment(level: .safe, isBlocked: false, reason: "Safe cleanable temporary data.")
     }
 
     /// Provides human-readable reason why a file cannot be deleted
     public static func protectionReason(for url: URL) -> String? {
-        guard isProtected(url: url) else { return nil }
-
-        let path = url.path.lowercased()
-        if path.hasPrefix("/system") || path.hasPrefix("/usr") || path.hasPrefix("/bin") {
-            return "Critical macOS operating system file protected by System Integrity Protection (SIP)."
-        }
-        if path.contains("keychain") {
-            return "Protected security keychain containing stored passwords and certificates."
-        }
-        if path.contains(".ssh") || path.contains(".aws") || path.contains(".gnupg") {
-            return "Protected security credentials folder."
-        }
-        if path.contains("com.apple.") {
-            return "Apple system preference configuration."
-        }
-        return "Protected system folder essential for macOS stability."
+        assess(url: url).reason
     }
 }

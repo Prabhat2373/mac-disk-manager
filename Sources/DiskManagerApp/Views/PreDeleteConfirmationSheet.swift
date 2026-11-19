@@ -27,6 +27,10 @@ public struct PreDeleteCandidate: Identifiable, Sendable {
     public var formattedSize: String {
         ByteFormatter.format(size)
     }
+
+    public var safetyAssessment: SafetyAssessment {
+        SystemSafeguards.assess(url: url)
+    }
 }
 
 public struct PreDeleteConfirmationSheet: View {
@@ -40,14 +44,21 @@ public struct PreDeleteConfirmationSheet: View {
         candidates.reduce(0) { $0 + $1.size }
     }
 
+    public var hasBlockedItems: Bool {
+        candidates.contains { $0.safetyAssessment.isBlocked }
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             // Header with Alert & Reassurance
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: "shield.lefthalf.filled")
-                        .font(.system(size: 32))
-                        .foregroundColor(.accentColor)
+            VStack(spacing: 14) {
+                HStack(spacing: 14) {
+                    AppleSidebarBadge(
+                        systemName: "trash.fill",
+                        gradient: [.red, .orange],
+                        size: 38,
+                        cornerRadius: 10
+                    )
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title)
@@ -65,28 +76,38 @@ public struct PreDeleteConfirmationSheet: View {
                             .foregroundColor(.secondary)
                         Text(ByteFormatter.format(totalSize))
                             .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
                             .foregroundColor(.accentColor)
                     }
                 }
 
-                // Safety Assurance Callout Card
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.uturn.backward.circle.fill")
-                        .foregroundColor(.green)
-                        .font(.title3)
+                // Apple Safety Assurance Callout Card
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(Color.green.opacity(0.18))
+                            .frame(width: 28, height: 28)
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .foregroundColor(.green)
+                            .font(.system(size: 16))
+                    }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Safe, Reversible & Recoverable")
+                        Text("Items move to Trash first")
                             .font(.caption.bold())
-                            .foregroundColor(.green)
-                        Text("Items are recycled to macOS Trash and indexed in the Recovery Vault. You can restore any file in 1-click if needed.")
+                            .foregroundColor(.primary)
+                        Text("You can restore any file from your Mac's Trash or the Recently Cleaned tab.")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
                     Spacer()
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.green.opacity(0.1)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.green.opacity(0.08)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.green.opacity(0.2), lineWidth: 0.5)
+                )
             }
             .padding(20)
             .background(Color(NSColor.controlBackgroundColor))
@@ -100,15 +121,23 @@ public struct PreDeleteConfirmationSheet: View {
                         .font(.caption.bold())
                         .foregroundColor(.secondary)
                     Spacer()
+                    Text("Safety Stopper Active")
+                        .font(.caption2.bold())
+                        .foregroundColor(.green)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
 
                 List(candidates) { item in
                     HStack(spacing: 10) {
-                        Image(systemName: item.category.iconName)
-                            .foregroundColor(.secondary)
-                            .font(.caption)
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.gray.opacity(0.12))
+                                .frame(width: 24, height: 24)
+                            Image(systemName: item.category.iconName)
+                                .foregroundColor(.secondary)
+                                .font(.system(size: 11))
+                        }
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
@@ -121,6 +150,21 @@ public struct PreDeleteConfirmationSheet: View {
                         }
 
                         Spacer()
+
+                        // Safety Classification Badge
+                        let assessment = item.safetyAssessment
+                        HStack(spacing: 3) {
+                            Image(systemName: assessment.isBlocked ? "lock.shield.fill" : (assessment.level == .caution ? "exclamationmark.shield.fill" : "checkmark.shield.fill"))
+                                .font(.system(size: 9))
+                            Text(assessment.level == .safe ? "Safe" : (assessment.isBlocked ? "Blocked" : "Review"))
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundColor(assessment.isBlocked ? .red : (assessment.level == .caution ? .orange : Color(red: 0.12, green: 0.65, blue: 0.28)))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            Capsule().fill(assessment.isBlocked ? Color.red.opacity(0.14) : (assessment.level == .caution ? Color.orange.opacity(0.14) : Color.green.opacity(0.14)))
+                        )
 
                         Text(item.formattedSize)
                             .font(.caption.monospacedDigit())
@@ -156,10 +200,11 @@ public struct PreDeleteConfirmationSheet: View {
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
                 .controlSize(.large)
+                .disabled(hasBlockedItems)
             }
             .padding(16)
             .background(Color(NSColor.controlBackgroundColor))
         }
-        .frame(width: 580, height: 480)
+        .frame(width: 600, height: 490)
     }
 }

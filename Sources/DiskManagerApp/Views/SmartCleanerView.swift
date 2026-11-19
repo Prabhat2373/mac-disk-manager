@@ -10,7 +10,7 @@ public struct SmartCleanerView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            // Header Action Banner
+            // Apple Style Header Action Banner
             headerBanner
 
             Divider()
@@ -18,10 +18,10 @@ public struct SmartCleanerView: View {
             if appState.isScanningCleaner {
                 VStack(spacing: 16) {
                     ProgressView()
-                        .scaleEffect(1.3)
-                    Text("Scanning for Safe Cleanable Junk...")
+                        .scaleEffect(1.2)
+                    Text("Scanning for Files to Clean...")
                         .font(.headline)
-                    Text("Checking user caches, system logs, trash bins, and broken downloads.")
+                    Text("Checking caches, system logs, and trash.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -31,7 +31,7 @@ public struct SmartCleanerView: View {
             } else {
                 // List of Cleanable Junk Groups
                 ScrollView {
-                    LazyVStack(spacing: 16) {
+                    LazyVStack(spacing: 14) {
                         ForEach($appState.junkItems) { $item in
                             junkItemCard(item: $item)
                         }
@@ -44,31 +44,58 @@ public struct SmartCleanerView: View {
 
     // MARK: - Header Banner
     private var headerBanner: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text("Smart Safe Cleanup")
-                        .font(.title2.bold())
-                    Image(systemName: "shield.checkerboard")
-                        .foregroundColor(.accentColor)
+        HStack(alignment: .center, spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.orange, Color.red.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 38, height: 38)
+                    .shadow(color: Color.orange.opacity(0.25), radius: 3, y: 1)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Smart Cleaner")
+                    .font(.title3.bold())
+                HStack(spacing: 6) {
+                    if let drive = appState.selectedDrive {
+                        HStack(spacing: 4) {
+                            Image(systemName: "internaldrive.fill")
+                                .font(.system(size: 11))
+                            Text(drive.formattedAvailable)
+                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                .monospacedDigit()
+                            Text("available")
+                                .font(.system(size: 11))
+                        }
+                        .foregroundColor(.primary)
+
+                        Text("•")
+                            .foregroundColor(.secondary)
+                    }
+
+                    Text("Clean unnecessary caches, old logs, and trash to reclaim space")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
                 }
-                Text("Zero risk: Clears temporary application caches, logs, and trash safely.")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
             }
 
             Spacer()
 
             if !appState.junkItems.isEmpty {
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 2) {
                     Text("Selected to Free")
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundColor(.secondary)
                     Text(ByteFormatter.format(totalReclaimable))
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundColor(.accentColor)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(.primary)
                 }
-                .padding(.trailing, 16)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(ByteFormatter.format(totalReclaimable)) selected to free")
+                .padding(.trailing, 12)
 
                 Button(action: {
                     appState.requestSmartCleanConfirmation()
@@ -78,12 +105,11 @@ public struct SmartCleanerView: View {
                         Text("Clean Selected")
                             .fontWeight(.semibold)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .controlSize(.regular)
                 .disabled(totalReclaimable == 0 || appState.isCleaning)
+                .accessibilityHint("Moves selected cleanable junk to macOS Trash safely")
             }
 
             Button(action: {
@@ -94,17 +120,19 @@ public struct SmartCleanerView: View {
                 Image(systemName: "arrow.clockwise")
             }
             .buttonStyle(.bordered)
-            .controlSize(.large)
+            .controlSize(.regular)
             .disabled(appState.isScanningCleaner || appState.isCleaning)
+            .accessibilityLabel("Rescan safe cleanable junk")
         }
-        .padding(20)
-        .background(Color(NSColor.controlBackgroundColor))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(Color(NSColor.windowBackgroundColor))
     }
 
     // MARK: - Card Component
     private func junkItemCard(item: Binding<JunkItem>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 10) {
                 Toggle("", isOn: item.isSelected)
                     .toggleStyle(.checkbox)
                     .labelsHidden()
@@ -113,27 +141,32 @@ public struct SmartCleanerView: View {
                             item.wrappedValue.files[idx].isSelected = newValue
                         }
                     }
+                    .accessibilityLabel("Select \(item.wrappedValue.title)")
 
-                Image(systemName: item.wrappedValue.category.iconName)
-                    .font(.title2)
-                    .foregroundColor(.accentColor)
-                    .frame(width: 32)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.12))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: item.wrappedValue.category.iconName)
+                        .font(.system(size: 15))
+                        .foregroundColor(.accentColor)
+                }
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text(item.wrappedValue.title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
 
-                        // Safety badge
+                        // Safety badge with high-contrast colors
                         Text(item.wrappedValue.safetyLevel.rawValue)
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 9, weight: .bold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(
                                 Capsule()
                                     .fill(item.wrappedValue.safetyLevel == .safe ? Color.green.opacity(0.18) : Color.orange.opacity(0.18))
                             )
-                            .foregroundColor(item.wrappedValue.safetyLevel == .safe ? .green : .orange)
+                            .foregroundColor(item.wrappedValue.safetyLevel == .safe ? Color(red: 0.12, green: 0.65, blue: 0.28) : Color(red: 0.92, green: 0.45, blue: 0.05))
                     }
 
                     Text(item.wrappedValue.description)
@@ -145,7 +178,9 @@ public struct SmartCleanerView: View {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(item.wrappedValue.formattedTotalSize)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(.primary)
                     Text("\(item.wrappedValue.fileCount) items")
                         .font(.caption2)
                         .foregroundColor(.secondary)
@@ -162,7 +197,7 @@ public struct SmartCleanerView: View {
                                 .labelsHidden()
 
                             Image(systemName: "doc")
-                                .font(.caption)
+                                .font(.caption2)
                                 .foregroundColor(.secondary)
 
                             Text(file.name)
@@ -180,40 +215,39 @@ public struct SmartCleanerView: View {
                     }
                 }
                 .padding(.top, 6)
+                .padding(.horizontal, 4)
             }
             .font(.caption)
             .accentColor(.secondary)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(NSColor.cardBackgroundColor))
-                .shadow(color: .black.opacity(0.04), radius: 3, x: 0, y: 1)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.gray.opacity(0.12), lineWidth: 1)
-        )
+        .padding(14)
+        .appleCardStyle(cornerRadius: 12)
     }
 
     private var emptyCleanerView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 48))
-                .foregroundColor(.accentColor)
-            Text("Ready to Scan Storage Junk")
+            ZStack {
+                Circle()
+                    .fill(Color.orange.opacity(0.12))
+                    .frame(width: 72, height: 72)
+                Image(systemName: "sparkles")
+                    .font(.system(size: 34))
+                    .foregroundColor(.orange)
+            }
+
+            Text("Scan for Files to Clean")
                 .font(.title3.bold())
-            Text("Click Scan to inspect caches, crash logs, and junk safely.")
+            Text("Find temporary caches, old logs, and trash you can safely remove.")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
 
-            Button("Scan Cleanable Junk") {
+            Button("Scan Now") {
                 Task {
                     await appState.scanSmartClean()
                 }
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .controlSize(.regular)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

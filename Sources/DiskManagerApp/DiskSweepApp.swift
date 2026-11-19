@@ -4,9 +4,9 @@ import AppKit
 @main
 struct DiskSweepApp: App {
     var body: some Scene {
-        WindowGroup {
+        WindowGroup("Otence Arc") {
             MainContentView()
-                .frame(minWidth: 920, minHeight: 600)
+                .frame(minWidth: 940, minHeight: 620)
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)

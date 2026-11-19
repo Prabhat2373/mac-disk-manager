@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Simulator — DiskSweep</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      background: #0f1015;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+    .card {
+      background: #181a24;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 460px;
+      padding: 32px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    }
+    .badge {
+      background: rgba(0, 113, 227, 0.15);
+      color: #42a5f5;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      display: inline-block;
+      margin-bottom: 16px;
+    }
+    h2 { font-size: 1.5rem; margin-bottom: 8px; }
+    p { color: #8e92a4; font-size: 0.9rem; margin-bottom: 24px; line-height: 1.4; }
+    .order-box {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 24px;
+    }
+    .row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9rem; }
+    .row.total { font-weight: 700; font-size: 1.1rem; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; margin-top: 10px; }
+    .btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 1rem;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-pay { background: #0071e3; color: #fff; margin-bottom: 10px; }
+    .btn-pay:hover { background: #0077ed; }
+    .btn-cancel { background: transparent; color: #8e92a4; }
+    .btn-cancel:hover { color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge"><i class="fa-brands fa-stripe"></i> Stripe Test Checkout</div>
+    <h2>Complete DiskSweep Order</h2>
+    <p>This interactive test gateway generates a real cryptographically signed license key instantly for testing.</p>
+
+    <div class="order-box">
+      <div class="row"><span>Item:</span> <strong id="planName">DiskSweep Pro</strong></div>
+      <div class="row"><span>Customer Email:</span> <strong id="customerEmail">you@example.com</strong></div>
+      <div class="row total"><span>Total Due:</span> <span id="planPrice" style="color: #42a5f5;">$9.99</span></div>
+    </div>
+
+    <button class="btn btn-pay" id="payBtn" onclick="confirmPayment()">
+      <i class="fa-solid fa-check"></i> Authorize & Complete Payment
+    </button>
+    <button class="btn btn-cancel" onclick="window.location.href='/'">Cancel</button>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const plan = params.get('plan') || 'proSingle';
+    const email = params.get('email') || 'customer@example.com';
+    const sessionId = params.get('session_id') || ('test_sess_' + Date.now());
+
+    document.getElementById('customerEmail').innerText = email;
+    if (plan === 'proFamily') {
+      document.getElementById('planName').innerText = 'DiskSweep Pro Family (3 Macs)';
+      document.getElementById('planPrice').innerText = '$19.99';
+    } else {
+      document.getElementById('planName').innerText = 'DiskSweep Pro Single Mac';
+      document.getElementById('planPrice').innerText = '$9.99';
+    }
+
+    async function confirmPayment() {
+      const btn = document.getElementById('payBtn');
+      btn.disabled = true;
+      btn.innerText = 'Processing & Generating License...';
+
+      try {
+        const res = await fetch('/api/checkout/simulate-fulfillment', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            planType: plan,
+            email: email,
+            sessionId: sessionId
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          window.location.href = `/checkout/success.html?session_id=${sessionId}`;
+        } else {
+          alert('Error: ' + data.error);
+          btn.disabled = false;
+        }
+      } catch (err) {
+        alert('Payment failed: ' + err.message);
+        btn.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>

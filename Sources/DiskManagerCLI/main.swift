@@ -2,10 +2,10 @@ import Foundation
 import DiskManagerCore
 
 @main
-struct DiskSweepCLI {
+struct OtenceArcCLI {
     static func main() async {
         print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        print(" 🧹 DiskSweep CLI — Fast, Native macOS Storage Manager")
+        print(" 🧹 Otence Arc CLI — Fast, Native macOS Storage & Rescue Manager")
         print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
 
         let overview = DiskOverview.currentSystemDisk()

@@ -8,6 +8,7 @@ public struct DuplicateFile: Identifiable, Sendable {
     public let size: Int64
     public let modificationDate: Date?
     public var isMarkedForDeletion: Bool
+    public var isOriginal: Bool
 
     public init(
         id: UUID = UUID(),
@@ -15,7 +16,8 @@ public struct DuplicateFile: Identifiable, Sendable {
         name: String? = nil,
         size: Int64,
         modificationDate: Date? = nil,
-        isMarkedForDeletion: Bool = false
+        isMarkedForDeletion: Bool = false,
+        isOriginal: Bool = false
     ) {
         self.id = id
         self.url = url
@@ -24,6 +26,7 @@ public struct DuplicateFile: Identifiable, Sendable {
         self.size = size
         self.modificationDate = modificationDate
         self.isMarkedForDeletion = isMarkedForDeletion
+        self.isOriginal = isOriginal
     }
 
     public var formattedSize: String {
@@ -64,5 +67,21 @@ public struct DuplicateGroup: Identifiable, Sendable {
 
     public var formattedSingleSize: String {
         ByteFormatter.format(singleFileSize)
+    }
+
+    public var fileName: String {
+        files.first?.name ?? "Duplicate Files"
+    }
+
+    public var count: Int {
+        files.count
+    }
+
+    public var formattedSingleFileSize: String {
+        formattedSingleSize
+    }
+
+    public var formattedReclaimableSize: String {
+        formattedReclaimable
     }
 }

@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Otence Arc — Ultra-Fast Disk Space Analyzer, Safe Cleaner & Data Rescue for macOS</title>
+  <meta name="description" content="The Apple-grade disk space visualizer and trash-safe cleanup app for Mac. Free forever scanning, instant Trash recovery, and hardware-bound lifetime licenses.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --card-bg: rgba(26, 28, 36, 0.7);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --text: #f5f6f8;
+      --text-muted: #9aa0a6;
+      --accent: #0071e3;
+      --accent-hover: #0077ed;
+      --purple: #bf5af2;
+      --green: #30d158;
+      --orange: #ff9f0a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+    .container { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
+    
+    /* Navigation */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(20px);
+      background: rgba(12, 13, 16, 0.75);
+      border-bottom: 1px solid var(--card-border);
+      padding: 16px 0;
+    }
+    .nav-inner { display: flex; justify-content: space-between; align-items: center; }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.25rem;
+      color: #fff;
+      text-decoration: none;
+    }
+    .logo-icon {
+      width: 32px;
+      height: 32px;
+      background: linear-gradient(135deg, #0071e3, #42a5f5);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0,113,227,0.4);
+    }
+    .nav-links { display: flex; gap: 24px; align-items: center; }
+    .nav-link { color: var(--text-muted); text-decoration: none; font-size: 0.92rem; font-weight: 500; transition: color 0.2s; }
+    .nav-link:hover { color: #fff; }
+    .btn-nav {
+      background: var(--accent);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.2s;
+    }
+    .btn-nav:hover { background: var(--accent-hover); }
+
+    /* Hero */
+    .hero {
+      padding: 90px 0 70px;
+      text-align: center;
+      position: relative;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -100px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 600px;
+      height: 400px;
+      background: radial-gradient(circle, rgba(0, 113, 227, 0.22) 0%, rgba(191, 90, 242, 0.12) 50%, transparent 70%);
+      pointer-events: none;
+      filter: blur(60px);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 6px 14px;
+      border-radius: 30px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #90caf9;
+      margin-bottom: 24px;
+    }
+    .hero h1 {
+      font-size: 3.6rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.1;
+      margin-bottom: 20px;
+      background: linear-gradient(180deg, #ffffff 40%, #a1a1a6 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      font-size: 1.25rem;
+      color: var(--text-muted);
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+    .hero-actions { display: flex; gap: 16px; justify-content: center; align-items: center; }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      padding: 14px 28px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 1.05rem;
+      text-decoration: none;
+      box-shadow: 0 8px 24px rgba(0, 113, 227, 0.35);
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--card-border);
+      color: #fff;
+      padding: 14px 24px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 1.05rem;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.12); }
+
+    /* App Preview Mockup */
+    .app-preview-wrap {
+      margin-top: 50px;
+      border-radius: 18px;
+      border: 1px solid rgba(255,255,255,0.15);
+      box-shadow: 0 30px 90px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.05);
+      overflow: hidden;
+      background: #14161d;
+    }
+    .window-header {
+      background: #1e2029;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+    .dot-red { background: #ff5f56; }
+    .dot-yellow { background: #ffbd2e; }
+    .dot-green { background: #27c93f; }
+    .window-title { margin-left: 12px; font-size: 0.8rem; color: #8f92a1; font-weight: 500; }
+    .preview-body {
+      padding: 40px;
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 24px;
+      background: linear-gradient(145deg, #12131a 0%, #171922 100%);
+    }
+    .preview-sidebar {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .mock-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      color: #cfd2dc;
+      margin-bottom: 4px;
+    }
+    .mock-row.active {
+      background: rgba(0, 113, 227, 0.18);
+      color: #fff;
+      font-weight: 600;
+    }
+    .mock-content {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+    .sunburst-circle {
+      width: 180px;
+      height: 180px;
+      border-radius: 50%;
+      border: 18px solid #0071e3;
+      border-top-color: #bf5af2;
+      border-right-color: #30d158;
+      border-bottom-color: #ff9f0a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      box-shadow: 0 0 30px rgba(0, 113, 227, 0.25);
+    }
+
+    /* Features Grid */
+    .features { padding: 90px 0; }
+    .section-title { text-align: center; margin-bottom: 50px; }
+    .section-title h2 { font-size: 2.4rem; font-weight: 700; margin-bottom: 12px; letter-spacing: -0.03em; }
+    .section-title p { color: var(--text-muted); font-size: 1.1rem; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+    }
+    .feature-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 30px;
+      transition: transform 0.2s, border-color 0.2s;
+    }
+    .feature-card:hover { transform: translateY(-4px); border-color: rgba(255,255,255,0.2); }
+    .feature-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      margin-bottom: 20px;
+    }
+
+    /* Pricing Section */
+    .pricing { padding: 90px 0; background: linear-gradient(180deg, transparent 0%, rgba(19, 21, 29, 0.8) 100%); }
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+      margin-top: 40px;
+    }
+    .pricing-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 36px 30px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .pricing-card.popular {
+      border: 2px solid var(--accent);
+      background: rgba(20, 30, 48, 0.85);
+      box-shadow: 0 10px 40px rgba(0, 113, 227, 0.2);
+    }
+    .pricing-card.family {
+      border: 2px solid var(--purple);
+      background: rgba(30, 20, 45, 0.85);
+      box-shadow: 0 10px 40px rgba(191, 90, 242, 0.2);
+    }
+    .pricing-tag {
+      position: absolute;
+      top: -12px;
+      right: 24px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 4px 10px;
+      border-radius: 12px;
+      text-transform: uppercase;
+    }
+    .pricing-tag.purple-tag { background: var(--purple); }
+    .price-num { font-size: 3rem; font-weight: 800; letter-spacing: -0.04em; }
+    .price-strike { text-decoration: line-through; color: var(--text-muted); font-size: 1.2rem; margin-left: 8px; }
+    .price-period { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 20px; }
+    .feature-list { list-style: none; margin: 24px 0; flex-grow: 1; }
+    .feature-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+      font-size: 0.95rem;
+      color: #e2e4ea;
+    }
+    .feature-item i { color: var(--green); font-size: 0.9rem; }
+    .feature-item.disabled { color: #6e727e; }
+    .feature-item.disabled i { color: #505460; }
+    .btn-buy {
+      display: block;
+      width: 100%;
+      text-align: center;
+      padding: 14px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 1rem;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+      transition: all 0.2s;
+    }
+    .btn-buy-blue { background: var(--accent); color: #fff; }
+    .btn-buy-blue:hover { background: var(--accent-hover); }
+    .btn-buy-purple { background: var(--purple); color: #fff; }
+    .btn-buy-purple:hover { filter: brightness(1.1); }
+    .btn-buy-gray { background: rgba(255,255,255,0.08); color: #fff; }
+    .btn-buy-gray:hover { background: rgba(255,255,255,0.12); }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--card-border);
+      padding: 50px 0 40px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+    .footer-links { display: flex; justify-content: center; gap: 24px; margin-bottom: 20px; }
+    .footer-link { color: var(--text-muted); text-decoration: none; }
+    .footer-link:hover { color: #fff; }
+
+    /* Modal Checkout */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .modal-card {
+      background: #171922;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 18px;
+      width: 100%;
+      max-width: 480px;
+      padding: 32px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .form-group { margin-bottom: 18px; }
+    .form-label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--text-muted); }
+    .form-input {
+      width: 100%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      padding: 12px 14px;
+      color: #fff;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .form-input:focus { border-color: var(--accent); }
+    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 1.2rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <!-- Navigation -->
+  <nav>
+    <div class="container nav-inner">
+      <a href="/" class="logo">
+        <img src="/assets/logo.png" alt="Otence Arc Logo" style="width: 32px; height: 32px; border-radius: 8px; vertical-align: middle; margin-right: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.15);">
+        <span>Otence Arc</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#safeguards" class="nav-link">Safety Standards</a>
+        <a href="#pricing" class="nav-link">Pricing</a>
+        <a href="/admin/" class="nav-link" target="_blank"><i class="fa-solid fa-lock"></i> Admin Dashboard</a>
+        <a href="#pricing" class="btn-nav">Get Pro</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <div class="badge">
+        <i class="fa-solid fa-sparkles"></i> Native macOS Storage Analyzer & Safe Cleaner
+      </div>
+      <h1>Reclaim Gigabytes on Your Mac.<br>Transparent. Safe. Fast.</h1>
+      <p>
+        Experience ultra-fast multi-threaded visual disk scanning, 1-click reversible Trash Recovery, and industry-standard SIP kernel safeguards.
+      </p>
+      <div class="hero-actions">
+        <a href="#pricing" class="btn-primary">
+          <i class="fa-solid fa-shield-heart"></i> Get Otence Arc Pro
+        </a>
+        <a href="#features" class="btn-secondary">
+          <i class="fa-solid fa-circle-play"></i> Explore Features
+        </a>
+      </div>
+
+      <!-- App Preview Mockup -->
+      <div class="app-preview-wrap">
+        <div class="window-header">
+          <span class="dot dot-red"></span>
+          <span class="dot dot-yellow"></span>
+          <span class="dot dot-green"></span>
+          <span class="window-title">Otence Arc — Storage Explorer (Macintosh HD)</span>
+        </div>
+        <div class="preview-body">
+          <div class="preview-sidebar">
+            <div class="mock-row active"><i class="fa-solid fa-chart-pie"></i> Storage Explorer</div>
+            <div class="mock-row"><i class="fa-solid fa-wand-magic-sparkles"></i> Smart Cleaner</div>
+            <div class="mock-row"><i class="fa-solid fa-trash"></i> App Uninstaller</div>
+            <div class="mock-row"><i class="fa-solid fa-hammer"></i> Developer Tools</div>
+            <div class="mock-row"><i class="fa-solid fa-clone"></i> Duplicate Finder</div>
+            <div class="mock-row"><i class="fa-solid fa-clock-rotate-left"></i> Recovery Vault</div>
+            <div class="mock-row"><i class="fa-solid fa-gear"></i> Licensing & About</div>
+          </div>
+          <div class="mock-content">
+            <div class="sunburst-circle">
+              <strong style="font-size: 1.4rem;">245 GB</strong>
+              <span style="font-size: 0.8rem; color: #a0a5b8;">Macintosh HD</span>
+            </div>
+            <h3 style="margin-bottom: 6px;">Multi-Threaded Parallel Hierarchy Visualizer</h3>
+            <p style="font-size: 0.9rem; color: var(--text-muted); max-width: 480px;">
+              Processes 250,000+ files in seconds using GCD background queues without freezing your Mac.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="features" id="features">
+    <div class="container">
+      <div class="section-title">
+        <h2>Designed Exclusively for Apple Silicon & Intel Macs</h2>
+        <p>Built with native Swift and Apple SwiftUI for maximum speed, security, and elegance.</p>
+      </div>
+
+      <div class="grid-3">
+        <div class="feature-card">
+          <div class="feature-icon" style="background: rgba(0, 113, 227, 0.15); color: #42a5f5;">
+            <i class="fa-solid fa-chart-pie"></i>
+          </div>
+          <h3 style="margin-bottom: 8px;">Interactive Sunburst Map</h3>
+          <p style="color: var(--text-muted); font-size: 0.95rem;">
+            Drill down into deep nested folders, sort by size, and preview any file instantly with native macOS spacebar QuickLook.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background: rgba(48, 209, 88, 0.15); color: var(--green);">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+          </div>
+          <h3 style="margin-bottom: 8px;">1-Click Trash Recovery Vault</h3>
+          <p style="color: var(--text-muted); font-size: 0.95rem;">
+            Never fear accidental deletions. All cleanings are sent safely to the macOS Trash with indexed 1-click restoration sessions.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background: rgba(191, 90, 242, 0.15); color: var(--purple);">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <h3 style="margin-bottom: 8px;">Active Process & SIP Guards</h3>
+          <p style="color: var(--text-muted); font-size: 0.95rem;">
+            Automatically detects running applications and blocks deletion of open caches, system frameworks, SSH keys, and critical databases.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background: rgba(255, 159, 10, 0.15); color: var(--orange);">
+            <i class="fa-solid fa-hammer"></i>
+          </div>
+          <h3 style="margin-bottom: 8px;">Developer Tool Cleanups</h3>
+          <p style="color: var(--text-muted); font-size: 0.95rem;">
+            Reclaim tens of gigabytes from Xcode DerivedData, iOS Simulator runtimes, Docker inactive layers, node_modules, and CocoaPods.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background: rgba(0, 199, 190, 0.15); color: #00c7be;">
+            <i class="fa-solid fa-clone"></i>
+          </div>
+          <h3 style="margin-bottom: 8px;">Duplicate Finder</h3>
+          <p style="color: var(--text-muted); font-size: 0.95rem;">
+            Fast SHA-256 chunked hashing identifies identical files across all your folders with auto-selection keeping the newest or oldest copy.
+          </p>
+        </div>
+
+        <div class="feature-card">
+          <div class="feature-icon" style="background: rgba(255, 69, 58, 0.15); color: #ff453a;">
+            <i class="fa-solid fa-laptop"></i>
+          </div>
+          <h3 style="margin-bottom: 8px;">Hardware-Bound Anti-Piracy</h3>
+          <p style="color: var(--text-muted); font-size: 0.95rem;">
+            Offline cryptographic HMAC signatures bound to immutable IOPlatformUUID hardware fingerprints. Single-Mac and 3-Mac family tiers.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pricing -->
+  <section class="pricing" id="pricing">
+    <div class="container">
+      <div class="section-title">
+        <h2>Simple, Transparent Pricing. Buy Once, Own Forever.</h2>
+        <p>No predatory monthly subscriptions. Lifetime licenses with free updates included.</p>
+      </div>
+
+      <div class="pricing-grid">
+        <!-- Free Tier -->
+        <div class="pricing-card">
+          <h3 style="margin-bottom: 4px;">Free (Forever)</h3>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 16px;">Essential scanning & safe recovery</p>
+          <div class="price-num">$0</div>
+          <div class="price-period">Free forever with zero ads</div>
+
+          <ul class="feature-list">
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Unlimited visual disk scanning</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> 10 GB free trash-safe cleanup quota</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Full Trash Recovery Vault</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Reversible 1-click restore</li>
+            <li class="feature-item disabled"><i class="fa-solid fa-xmark"></i> Duplicate finder & bulk sweep</li>
+            <li class="feature-item disabled"><i class="fa-solid fa-xmark"></i> Developer cache (Xcode/Docker) sweep</li>
+          </ul>
+
+          <a href="#" class="btn-buy btn-buy-gray" onclick="alert('Download Otence Arc Mac App from your dashboard or build folder.')">
+            Download Free Tier
+          </a>
+        </div>
+
+        <!-- Pro Single Mac -->
+        <div class="pricing-card popular">
+          <span class="pricing-tag">LAUNCH SPECIAL</span>
+          <h3 style="margin-bottom: 4px;">Pro (Single Mac)</h3>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 16px;">For individual power users</p>
+          <div>
+            <span class="price-num" style="color: #42a5f5;">$9.99</span>
+            <span class="price-strike">$14.99</span>
+          </div>
+          <div class="price-period">Lifetime license • Pay once, own forever</div>
+
+          <ul class="feature-list">
+            <li class="feature-item"><i class="fa-solid fa-check"></i> <strong>Unlimited</strong> trash-safe cleaning</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Duplicate finder & auto-selector</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> App uninstaller & leftover remover</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Developer caches (Xcode / Docker)</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Single Mac hardware-bound key</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Free lifetime updates</li>
+          </ul>
+
+          <button class="btn-buy btn-buy-blue" onclick="openCheckout('proSingle', 'Otence Arc Pro Single Mac ($9.99)')">
+            Buy Pro Single Mac ($9.99)
+          </button>
+        </div>
+
+        <!-- Pro Family (3 Macs) -->
+        <div class="pricing-card family">
+          <span class="pricing-tag purple-tag">BEST VALUE</span>
+          <h3 style="margin-bottom: 4px;">Pro Family (3 Macs)</h3>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 16px;">For multi-Mac households & teams</p>
+          <div>
+            <span class="price-num" style="color: var(--purple);">$19.99</span>
+            <span class="price-strike">$24.99</span>
+          </div>
+          <div class="price-period">Up to 3 Macs simultaneously</div>
+
+          <ul class="feature-list">
+            <li class="feature-item"><i class="fa-solid fa-check"></i> <strong>All Pro features included</strong></li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> <strong>Up to 3 Macs licensed</strong></li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Priority developer email support</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> 1-click machine slot transfer</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Self-service license reset portal</li>
+            <li class="feature-item"><i class="fa-solid fa-check"></i> Free lifetime updates</li>
+          </ul>
+
+          <button class="btn-buy btn-buy-purple" onclick="openCheckout('proFamily', 'Otence Arc Pro Family 3 Macs ($19.99)')">
+            Buy Pro Family 3 Macs ($19.99)
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a href="#features" class="footer-link">Features</a>
+        <a href="#pricing" class="footer-link">Pricing</a>
+        <a href="/admin/" class="footer-link">Admin Dashboard</a>
+      </div>
+      <p>© 2026 Otence Arc. Built exclusively for macOS. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <!-- Stripe.js SDK -->
+  <!-- Modal Checkout: Redirects directly to Stripe Hosted Checkout -->
+  <div class="modal-overlay" id="checkoutModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modalPlanTitle">Complete Your Purchase</h3>
+        <button class="modal-close" onclick="closeCheckout()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form id="checkoutForm" onsubmit="handleCheckoutSubmit(event)">
+        <input type="hidden" id="modalPlanType" value="proSingle">
+        
+        <div class="form-group">
+          <label class="form-label">Email Address (Where license key & invoice will be sent)</label>
+          <input type="email" id="customerEmail" class="form-input" placeholder="you@example.com" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Customer Name</label>
+          <input type="text" id="customerName" class="form-input" placeholder="e.g. Alex Smith" required>
+        </div>
+
+        <div style="background: rgba(255,255,255,0.04); border-radius: 8px; padding: 14px; margin-bottom: 20px; font-size: 0.88rem; color: #a0a5b8; display: flex; align-items: center; gap: 10px;">
+          <i class="fa-brands fa-stripe" style="color: #635bff; font-size: 1.6rem;"></i>
+          <span>You will be redirected directly to <strong>Stripe's Official Hosted Checkout</strong> page to complete your payment securely.</span>
+        </div>
+
+        <button type="submit" id="submitBtn" class="btn-buy btn-buy-blue">
+          <i class="fa-solid fa-lock"></i> Proceed to Stripe Hosted Checkout
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function openCheckout(planType, title) {
+      document.getElementById('modalPlanType').value = planType;
+      document.getElementById('modalPlanTitle').innerText = title;
+      document.getElementById('checkoutModal').style.display = 'flex';
+      document.getElementById('customerEmail').focus();
+    }
+
+    function closeCheckout() {
+      document.getElementById('checkoutModal').style.display = 'none';
+    }
+
+    async function handleCheckoutSubmit(e) {
+      e.preventDefault();
+      const planType = document.getElementById('modalPlanType').value;
+      const email = document.getElementById('customerEmail').value.trim();
+      const name = document.getElementById('customerName').value.trim();
+      const submitBtn = document.getElementById('submitBtn');
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Redirecting to Stripe...';
+
+      try {
+        // Create Stripe Hosted Checkout Session
+        const res = await fetch('/api/checkout/create-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ planType, email, name })
+        });
+        const data = await res.json();
+        
+        if (data.checkoutUrl) {
+          // Direct browser redirect to Stripe's hosted checkout page
+          window.location.href = data.checkoutUrl;
+        } else {
+          alert('Error: ' + (data.error || 'Failed to initialize Stripe checkout session'));
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Proceed to Stripe Hosted Checkout';
+        }
+      } catch (err) {
+        alert('Checkout error: ' + err.message);
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Proceed to Stripe Hosted Checkout';
+      }
+    }
+  </script>
+</body>
+</html>

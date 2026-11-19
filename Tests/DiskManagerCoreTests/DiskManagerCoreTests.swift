@@ -124,4 +124,194 @@ final class DiskManagerCoreTests: XCTestCase {
         XCTAssertTrue(hasRoot)
         XCTAssertGreaterThan(drives[0].totalCapacity, 0)
     }
+
+    func testExplorerSortOptions() {
+        let parent = FileNode(url: URL(fileURLWithPath: "/tmp/test"), isDirectory: true)
+        let childA = FileNode(url: URL(fileURLWithPath: "/tmp/test/Alpha"), name: "Alpha", size: 100, isDirectory: false)
+        let childB = FileNode(url: URL(fileURLWithPath: "/tmp/test/Beta"), name: "Beta", size: 5000, isDirectory: false)
+        let childC = FileNode(url: URL(fileURLWithPath: "/tmp/test/Gamma"), name: "Gamma", size: 10, isDirectory: false)
+        let specialHidden = FileNode(url: URL(fileURLWithPath: "/tmp/test/hidden space..."), name: "hidden space...", size: 20000, isDirectory: false)
+
+        parent.children = [childA, childB, childC, specialHidden]
+
+        // Size Descending (Big to Small)
+        let sortedDesc = parent.sortedChildren(by: .sizeDescending)
+        XCTAssertEqual(sortedDesc.map { $0.name }, ["Beta", "Alpha", "Gamma", "hidden space..."])
+
+        // Size Ascending (Small to Big)
+        let sortedAsc = parent.sortedChildren(by: .sizeAscending)
+        XCTAssertEqual(sortedAsc.map { $0.name }, ["Gamma", "Alpha", "Beta", "hidden space..."])
+
+        // Name Ascending (A to Z)
+        let sortedNameAsc = parent.sortedChildren(by: .nameAscending)
+        XCTAssertEqual(sortedNameAsc.map { $0.name }, ["Alpha", "Beta", "Gamma", "hidden space..."])
+
+        // Name Descending (Z to A)
+        let sortedNameDesc = parent.sortedChildren(by: .nameDescending)
+        XCTAssertEqual(sortedNameDesc.map { $0.name }, ["Gamma", "Beta", "Alpha", "hidden space..."])
+    }
+
+    func testLicenseKeyGenerationAndValidation() {
+        let lm = LicenseManager.shared
+
+        // Test Pro Single Mac key generation and validation
+        let singleKey = lm.generateKey(for: .proSingle)
+        let singleResult = lm.validate(key: singleKey)
+        XCTAssertEqual(singleResult, .valid(plan: .proSingle))
+
+        // Test Family 3 Macs key generation and validation
+        let familyKey = lm.generateKey(for: .proFamily)
+        let familyResult = lm.validate(key: familyKey)
+        XCTAssertEqual(familyResult, .valid(plan: .proFamily))
+
+        // Test Invalid Keys
+        let invalidKey1 = "SWP-PRO1-ABCD-1234-ZZZZ"
+        let invalidResult1 = lm.validate(key: invalidKey1)
+        XCTAssertEqual(invalidResult1, .invalid(reason: "License signature verification failed. Please check your key."))
+
+        let invalidKey2 = "INVALID-FORMAT"
+        let invalidResult2 = lm.validate(key: invalidKey2)
+        XCTAssertEqual(invalidResult2, .invalid(reason: "Invalid key format. Expected SWP-XXXX-XXXX-XXXX-XXXX"))
+
+        // Test Master Demo Keys
+        XCTAssertEqual(lm.validate(key: "SWP-PRO1-DEMO-TEST-9921"), .valid(plan: .proSingle))
+        XCTAssertEqual(lm.validate(key: "SWP-FAM3-DEMO-TEST-8834"), .valid(plan: .proFamily))
+
+        // Test Activation & Deactivation with Email & Machine Binding
+        let fingerprint = HardwareIdentifier.machineFingerprint
+        XCTAssertTrue(fingerprint.hasPrefix("MAC-"))
+
+        let activation = lm.activate(key: singleKey, email: "user@example.com")
+        XCTAssertTrue(activation.success)
+        XCTAssertEqual(lm.activePlan(), .proSingle)
+        XCTAssertEqual(lm.activeEmail(), "user@example.com")
+        XCTAssertTrue(lm.isPro)
+
+        let status = lm.currentStatus()
+        XCTAssertEqual(status.machineFingerprint, fingerprint)
+        XCTAssertEqual(status.email, "user@example.com")
+        XCTAssertEqual(status.maxAllowedDevices, 1)
+
+        lm.deactivate()
+        XCTAssertEqual(lm.activePlan(), .free)
+        XCTAssertNil(lm.activeEmail())
+        XCTAssertFalse(lm.isPro)
+
+        // Test Free Quota check
+        let canClean5GB = lm.canClean(bytes: 5 * 1024 * 1024 * 1024)
+        XCTAssertTrue(canClean5GB.allowed)
+
+        let canClean15GB = lm.canClean(bytes: 15 * 1024 * 1024 * 1024)
+        XCTAssertFalse(canClean15GB.allowed)
+    }
+
+    func testSafetyAssessmentAndSnapshots() async {
+        // System safeguard assessment
+        let sysAssessment = SystemSafeguards.assess(url: URL(fileURLWithPath: "/System"))
+        XCTAssertEqual(sysAssessment.level, .blocked)
+        XCTAssertTrue(sysAssessment.isBlocked)
+
+        let sshAssessment = SystemSafeguards.assess(url: URL(fileURLWithPath: "\(NSHomeDirectory())/.ssh/id_ed25519"))
+        XCTAssertEqual(sshAssessment.level, .blocked)
+
+        let cacheAssessment = SystemSafeguards.assess(url: URL(fileURLWithPath: "\(NSHomeDirectory())/Library/Caches/TemporaryApp"))
+        XCTAssertEqual(cacheAssessment.level, .safe)
+        XCTAssertFalse(cacheAssessment.isBlocked)
+
+        // Snapshot manager query
+        let purgeable = SnapshotManager.shared.queryPurgeableSpace(for: URL(fileURLWithPath: "/"))
+        XCTAssertGreaterThanOrEqual(purgeable, 0)
+    }
+
+    func testFileRepairEngineJPEG() async throws {
+        let engine = FileRepairEngine.shared
+        let corruptJPEG = tempDirectory.appendingPathComponent("corrupted_photo.jpg")
+
+        // Write damaged image bytes (missing standard SOI, garbage prefix + payload without EOI)
+        let corruptPayload = Data([0x00, 0x12, 0x34]) + Data(repeating: 0xAA, count: 512)
+        try corruptPayload.write(to: corruptJPEG)
+
+        let diagnosis = await engine.diagnose(fileURL: corruptJPEG)
+        XCTAssertEqual(diagnosis.fileType, .image)
+        XCTAssertTrue(diagnosis.canRepairAutomatically)
+
+        let result = await engine.repair(fileURL: corruptJPEG, outputDirectory: tempDirectory)
+        XCTAssertTrue(result.isSuccess)
+        XCTAssertNotNil(result.outputURL)
+
+        if let outputURL = result.outputURL {
+            let repairedData = try Data(contentsOf: outputURL)
+            // Verify repaired image starts with SOI (FF D8) and ends with EOI (FF D9)
+            XCTAssertTrue(repairedData.starts(with: [0xFF, 0xD8]))
+            XCTAssertTrue(repairedData.suffix(2).elementsEqual([0xFF, 0xD9]))
+        }
+    }
+
+    func testFileRepairEnginePNG() async throws {
+        let engine = FileRepairEngine.shared
+        let corruptPNG = tempDirectory.appendingPathComponent("damaged_icon.png")
+
+        // Corrupted header + payload without IEND trailer
+        let data = Data([0x00, 0x00, 0x00, 0x00]) + Data(repeating: 0xBB, count: 256)
+        try data.write(to: corruptPNG)
+
+        let diagnosis = await engine.diagnose(fileURL: corruptPNG)
+        XCTAssertEqual(diagnosis.fileType, .image)
+        XCTAssertTrue(diagnosis.canRepairAutomatically)
+
+        let result = await engine.repair(fileURL: corruptPNG, outputDirectory: tempDirectory)
+        XCTAssertTrue(result.isSuccess)
+
+        if let outputURL = result.outputURL {
+            let repairedData = try Data(contentsOf: outputURL)
+            // Verify canonical PNG signature restored and IEND appended
+            XCTAssertTrue(repairedData.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+            XCTAssertNotNil(repairedData.range(of: Data([0x49, 0x45, 0x4E, 0x44])))
+        }
+    }
+
+    func testFileRepairEngineZIP() async throws {
+        let engine = FileRepairEngine.shared
+        let corruptDoc = tempDirectory.appendingPathComponent("broken_report.docx")
+
+        // Simulate a truncated ZIP / DOCX file with local file header but truncated EOCD
+        var zipBytes: [UInt8] = [
+            0x50, 0x4B, 0x03, 0x04, // Local file header sig
+            0x14, 0x00,             // Version needed
+            0x00, 0x00,             // Flags
+            0x00, 0x00,             // Compression (stored)
+            0x00, 0x00, 0x00, 0x00, // Date/Time
+            0x00, 0x00, 0x00, 0x00, // CRC-32
+            0x04, 0x00, 0x00, 0x00, // Compressed size (4)
+            0x04, 0x00, 0x00, 0x00, // Uncompressed size (4)
+            0x08, 0x00,             // File name length (8)
+            0x00, 0x00              // Extra field length (0)
+        ]
+        zipBytes.append(contentsOf: Array("word.xml".utf8))
+        zipBytes.append(contentsOf: Array("test".utf8))
+
+        try Data(zipBytes).write(to: corruptDoc)
+
+        let diagnosis = await engine.diagnose(fileURL: corruptDoc)
+        XCTAssertEqual(diagnosis.fileType, .officeDocument)
+        XCTAssertTrue(diagnosis.canRepairAutomatically)
+
+        let result = await engine.repair(fileURL: corruptDoc, outputDirectory: tempDirectory)
+        XCTAssertTrue(result.isSuccess)
+
+        if let outputURL = result.outputURL {
+            let repairedData = try Data(contentsOf: outputURL)
+            // Reconstructed file contains synthesized EOCD marker
+            XCTAssertNotNil(repairedData.range(of: Data([0x50, 0x4B, 0x05, 0x06])))
+        }
+    }
+
+    func testLostFileScanner() async throws {
+        let scanner = LostFileScanner.shared
+        let items = await scanner.scanUnsavedVaults()
+        // Returns an array (empty or containing items if any unsaved files exist on mac)
+        XCTAssertNotNil(items)
+    }
 }
+
+

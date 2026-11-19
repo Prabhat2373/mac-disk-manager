@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Otence Arc — SaaS Super Admin Portal</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --sidebar: #13151c;
+      --card: #181a24;
+      --border: rgba(255,255,255,0.08);
+      --text: #f0f2f5;
+      --text-muted: #8e93a2;
+      --accent: #0071e3;
+      --green: #30d158;
+      --red: #ff453a;
+      --purple: #bf5af2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+    }
+
+    /* Auth Screen */
+    #authOverlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #0b0c10;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .auth-box {
+      background: #161822;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      width: 100%;
+      max-width: 420px;
+      padding: 36px;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.8);
+      text-align: center;
+    }
+    .auth-icon {
+      width: 56px;
+      height: 56px;
+      background: linear-gradient(135deg, #0071e3, #64b5f6);
+      border-radius: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      color: #fff;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(0, 113, 227, 0.4);
+    }
+    .auth-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 6px; }
+    .auth-subtitle { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 24px; }
+    .auth-error {
+      background: rgba(255, 69, 58, 0.15);
+      border: 1px solid rgba(255, 69, 58, 0.3);
+      color: var(--red);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+    
+    /* Sidebar */
+    .sidebar {
+      width: 250px;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 24px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 32px;
+      padding-left: 8px;
+    }
+    .brand i { color: var(--accent); }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 8px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+      cursor: pointer;
+      margin-bottom: 4px;
+      transition: all 0.2s;
+    }
+    .nav-item:hover, .nav-item.active { background: rgba(0, 113, 227, 0.15); color: #fff; }
+    .nav-item.active { font-weight: 600; color: #42a5f5; }
+
+    /* Main Content */
+    .main {
+      flex: 1;
+      padding: 32px 40px;
+      overflow-y: auto;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 32px;
+    }
+    .topbar h1 { font-size: 1.8rem; font-weight: 700; }
+    .user-pill {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+    .btn-logout {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      margin-left: 4px;
+      transition: color 0.2s;
+    }
+    .btn-logout:hover { color: var(--red); }
+
+    /* Metrics Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 18px;
+      margin-bottom: 36px;
+    }
+    .metric-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .metric-label { font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 8px; }
+    .metric-val { font-size: 1.8rem; font-weight: 700; }
+
+    /* Tables & Sections */
+    .card-section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    .section-title { font-size: 1.2rem; font-weight: 600; }
+    .btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: #0077ed; }
+    .btn-danger { background: rgba(255, 69, 58, 0.15); color: var(--red); border: 1px solid rgba(255, 69, 58, 0.3); }
+    .btn-danger:hover { background: var(--red); color: #fff; }
+    .btn-success { background: rgba(48, 209, 88, 0.15); color: var(--green); border: 1px solid rgba(48, 209, 88, 0.3); }
+    .btn-success:hover { background: var(--green); color: #fff; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 0.9rem;
+    }
+    th {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    td {
+      padding: 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      vertical-align: middle;
+    }
+    tr:hover { background: rgba(255,255,255,0.02); }
+    .badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-active { background: rgba(48, 209, 88, 0.15); color: var(--green); }
+    .badge-revoked { background: rgba(255, 69, 58, 0.15); color: var(--red); }
+    .badge-family { background: rgba(191, 90, 242, 0.15); color: var(--purple); }
+    .badge-single { background: rgba(0, 113, 227, 0.15); color: #42a5f5; }
+    .key-cell { font-family: monospace; font-size: 0.95rem; font-weight: 600; letter-spacing: 0.04em; }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-box {
+      background: #191b26;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 500px;
+      padding: 28px;
+    }
+    .form-group { margin-bottom: 16px; text-align: left; }
+    .form-label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--text-muted); }
+    .form-control {
+      width: 100%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: #fff;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .form-control:focus { border-color: var(--accent); }
+  </style>
+</head>
+<body>
+
+  <!-- Super Admin Login Gate -->
+  <div id="authOverlay">
+    <div class="auth-box">
+      <div class="auth-icon"><i class="fa-solid fa-user-shield"></i></div>
+      <h2 class="auth-title">Super Admin Access</h2>
+      <p class="auth-subtitle">Protected dashboard for customer management & licensing</p>
+
+      <div class="auth-error" id="authError">Invalid credentials</div>
+
+      <form onsubmit="handleSuperAdminLogin(event)">
+        <div class="form-group">
+          <label class="form-label">Super Admin Username</label>
+          <input type="text" id="loginUsername" class="form-control" value="admin" required autofocus>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="loginPassword" class="form-control" placeholder="••••••••••••" required>
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 12px; margin-top: 10px;">
+          Authenticate as Super Admin
+        </button>
+      </form>
+
+      <div style="margin-top: 20px; font-size: 0.78rem; color: var(--text-muted);">
+        Default credentials: <code>admin</code> / <code>DiskSweep@Admin2026!</code>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dashboard Sidebar -->
+  <aside class="sidebar">
+    <div class="brand" style="display: flex; align-items: center; gap: 10px;">
+      <img src="/assets/logo.png" alt="Otence Arc Logo" style="width: 28px; height: 28px; border-radius: 6px;">
+      <span>Otence Arc Admin</span>
+    </div>
+
+    <div class="nav-item active" onclick="switchTab('licenses')">
+      <i class="fa-solid fa-key"></i> Licenses
+    </div>
+    <div class="nav-item" onclick="switchTab('customers')">
+      <i class="fa-solid fa-users"></i> Customers
+    </div>
+    <div class="nav-item" onclick="switchTab('settings')">
+      <i class="fa-solid fa-gear"></i> Platform Config
+    </div>
+
+    <div style="margin-top: auto; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.8rem; color: var(--text-muted);">
+      <div>Role: <strong style="color: #42a5f5;">SUPER_ADMIN</strong></div>
+      <div>Security: <strong>HMAC SHA-256</strong></div>
+    </div>
+  </aside>
+
+  <!-- Main View -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1 id="pageTitle">Customer Licenses & Keys</h1>
+        <p style="color: var(--text-muted); font-size: 0.92rem;">Manage active seats, issue manual licenses, and revoke access in real-time.</p>
+      </div>
+
+      <div class="user-pill">
+        <span class="status-dot"></span>
+        <span id="currentAdminName">Super Admin</span>
+        <button class="btn-logout" onclick="handleLogout()" title="Log Out">
+          <i class="fa-solid fa-arrow-right-from-bracket"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Metrics Cards -->
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">Total Revenue</div>
+        <div class="metric-val" id="metricRevenue" style="color: var(--green);">$0.00</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Total Customers</div>
+        <div class="metric-val" id="metricCustomers">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Active Licenses</div>
+        <div class="metric-val" id="metricActiveLicenses" style="color: #42a5f5;">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Active Mac Seats</div>
+        <div class="metric-val" id="metricActiveDevices" style="color: var(--purple);">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Revoked Keys</div>
+        <div class="metric-val" id="metricRevokedLicenses" style="color: var(--red);">0</div>
+      </div>
+    </div>
+
+    <!-- Licenses Section -->
+    <div class="card-section" id="licensesSection">
+      <div class="section-header">
+        <div class="section-title">All Customer Licenses</div>
+        <button class="btn btn-primary" onclick="openIssueModal()">
+          <i class="fa-solid fa-plus"></i> Issue New License
+        </button>
+      </div>
+
+      <table id="licensesTable">
+        <thead>
+          <tr>
+            <th>License Key</th>
+            <th>Customer</th>
+            <th>Plan</th>
+            <th>Active Devices</th>
+            <th>Status</th>
+            <th>Issued Date</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="licensesBody">
+          <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">Loading licenses...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Customers Section -->
+    <div class="card-section" id="customersSection" style="display: none;">
+      <div class="section-header">
+        <div class="section-title">Registered Customers</div>
+      </div>
+
+      <table id="customersTable">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Total Spent</th>
+            <th>Licenses Count</th>
+            <th>Joined</th>
+          </tr>
+        </thead>
+        <tbody id="customersBody">
+          <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Loading customers...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Config Section -->
+    <div class="card-section" id="settingsSection" style="display: none;">
+      <div class="section-header">
+        <div class="section-title">Platform Configuration & API Keys</div>
+      </div>
+
+      <p style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 20px;">
+        To accept live or test card payments from customers, provide your Stripe API keys in <code style="background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px;">server/.env</code>.
+      </p>
+
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 12px; padding: 20px;">
+        <div style="margin-bottom: 12px;"><strong>Super Admin User:</strong> <code>admin</code></div>
+        <div style="margin-bottom: 12px;"><strong>License HMAC Salt:</strong> <code>DiskSweep_Secret_Licensing_Salt_2026_Secure</code></div>
+        <div style="margin-bottom: 12px;"><strong>Root API Key:</strong> <code>disksweep_admin_secret_key_2026</code></div>
+        <div><strong>Stripe Webhook Target:</strong> <code>http://localhost:4000/api/webhooks/stripe</code></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Issue License Modal -->
+  <div class="modal-overlay" id="issueModal">
+    <div class="modal-box">
+      <h3 style="margin-bottom: 16px;">Issue Manual License Key</h3>
+      <form onsubmit="handleIssueSubmit(event)">
+        <div class="form-group">
+          <label class="form-label">Customer Email</label>
+          <input type="email" id="issueEmail" class="form-control" placeholder="client@example.com" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Customer Name</label>
+          <input type="text" id="issueName" class="form-control" placeholder="Jane Doe" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Plan Tier</label>
+          <select id="issuePlan" class="form-control">
+            <option value="proSingle">Pro Single Mac ($9.99 - 1 Mac)</option>
+            <option value="proFamily">Pro Family Multi-Mac ($19.99 - 3 Macs)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Notes (Optional)</label>
+          <input type="text" id="issueNotes" class="form-control" placeholder="Complimentary license / Partner grant">
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px;">
+          <button type="button" class="btn" onclick="closeIssueModal()" style="background: rgba(255,255,255,0.08); color: #fff;">Cancel</button>
+          <button type="submit" class="btn btn-primary">Generate & Issue Key</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let sessionToken = localStorage.getItem('disksweep_admin_token') || '';
+
+    function getAuthHeaders() {
+      return {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${sessionToken}`
+      };
+    }
+
+    // Verify session or show login overlay
+    async function checkAuth() {
+      if (!sessionToken) {
+        document.getElementById('authOverlay').style.display = 'flex';
+        return;
+      }
+      try {
+        const res = await fetch('/api/admin/metrics', { headers: getAuthHeaders() });
+        if (res.status === 401) {
+          sessionToken = '';
+          localStorage.removeItem('disksweep_admin_token');
+          document.getElementById('authOverlay').style.display = 'flex';
+        } else {
+          document.getElementById('authOverlay').style.display = 'none';
+          loadMetrics();
+          loadLicenses();
+        }
+      } catch (e) {
+        document.getElementById('authOverlay').style.display = 'flex';
+      }
+    }
+
+    async function handleSuperAdminLogin(e) {
+      e.preventDefault();
+      const username = document.getElementById('loginUsername').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const errorDiv = document.getElementById('authError');
+      const btn = document.getElementById('loginBtn');
+
+      errorDiv.style.display = 'none';
+      btn.disabled = true;
+      btn.innerText = 'Verifying Credentials...';
+
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (data.success && data.token) {
+          sessionToken = data.token;
+          localStorage.setItem('disksweep_admin_token', sessionToken);
+          document.getElementById('authOverlay').style.display = 'none';
+          document.getElementById('currentAdminName').innerText = data.user.username;
+          loadMetrics();
+          loadLicenses();
+        } else {
+          errorDiv.innerText = data.error || 'Authentication failed.';
+          errorDiv.style.display = 'block';
+        }
+      } catch (err) {
+        errorDiv.innerText = 'Server connection error: ' + err.message;
+        errorDiv.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Authenticate as Super Admin';
+      }
+    }
+
+    async function handleLogout() {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: getAuthHeaders()
+        });
+      } catch (e) {}
+      sessionToken = '';
+      localStorage.removeItem('disksweep_admin_token');
+      document.getElementById('authOverlay').style.display = 'flex';
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      document.getElementById('licensesSection').style.display = tab === 'licenses' ? 'block' : 'none';
+      document.getElementById('customersSection').style.display = tab === 'customers' ? 'block' : 'none';
+      document.getElementById('settingsSection').style.display = tab === 'settings' ? 'block' : 'none';
+
+      if (tab === 'licenses') {
+        event.currentTarget.classList.add('active');
+        document.getElementById('pageTitle').innerText = 'Customer Licenses & Keys';
+        loadLicenses();
+      } else if (tab === 'customers') {
+        event.currentTarget.classList.add('active');
+        document.getElementById('pageTitle').innerText = 'Registered Customers';
+        loadCustomers();
+      } else if (tab === 'settings') {
+        event.currentTarget.classList.add('active');
+        document.getElementById('pageTitle').innerText = 'Platform Settings';
+      }
+    }
+
+    async function loadMetrics() {
+      try {
+        const res = await fetch('/api/admin/metrics', { headers: getAuthHeaders() });
+        const data = await res.json();
+        if (data.metrics) {
+          document.getElementById('metricRevenue').innerText = `$${data.metrics.totalRevenue}`;
+          document.getElementById('metricCustomers').innerText = data.metrics.totalCustomers;
+          document.getElementById('metricActiveLicenses').innerText = data.metrics.activeLicenses;
+          document.getElementById('metricActiveDevices').innerText = data.metrics.activeDevices;
+          document.getElementById('metricRevokedLicenses').innerText = data.metrics.revokedLicenses;
+        }
+      } catch (e) {
+        console.error('Metrics failed', e);
+      }
+    }
+
+    async function loadLicenses() {
+      try {
+        const res = await fetch('/api/admin/licenses', { headers: getAuthHeaders() });
+        const data = await res.json();
+        const tbody = document.getElementById('licensesBody');
+        
+        if (!data.licenses || data.licenses.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 30px;">No licenses issued yet. Use "Issue New License" above or run a test checkout on the homepage.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = data.licenses.map(lic => {
+          const isFamily = lic.plan_type === 'proFamily';
+          const planBadge = isFamily 
+            ? `<span class="badge badge-family">Family (3 Macs)</span>` 
+            : `<span class="badge badge-single">Single Mac</span>`;
+          
+          const statusBadge = lic.status === 'active'
+            ? `<span class="badge badge-active">Active</span>`
+            : `<span class="badge badge-revoked">Revoked</span>`;
+
+          const actionBtn = lic.status === 'active'
+            ? `<button class="btn btn-danger" onclick="revokeLicense('${lic.id}', '${lic.license_key}')"><i class="fa-solid fa-ban"></i> Revoke</button>`
+            : `<button class="btn btn-success" onclick="reactivateLicense('${lic.id}', '${lic.license_key}')"><i class="fa-solid fa-rotate-right"></i> Reactivate</button>`;
+
+          return `
+            <tr>
+              <td class="key-cell">${lic.license_key}</td>
+              <td>
+                <div style="font-weight: 600;">${lic.customer_name || 'Customer'}</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">${lic.customer_email}</div>
+              </td>
+              <td>${planBadge}</td>
+              <td><strong>${lic.active_devices_count}</strong> of ${lic.max_devices}</td>
+              <td>${statusBadge}</td>
+              <td style="color: var(--text-muted); font-size: 0.85rem;">${new Date(lic.created_at).toLocaleDateString()}</td>
+              <td>${actionBtn}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {
+        console.error('Licenses failed', e);
+      }
+    }
+
+    async function loadCustomers() {
+      try {
+        const res = await fetch('/api/admin/customers', { headers: getAuthHeaders() });
+        const data = await res.json();
+        const tbody = document.getElementById('customersBody');
+        
+        if (!data.customers || data.customers.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">No customers yet.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = data.customers.map(c => `
+          <tr>
+            <td style="font-weight: 600;">${c.name}</td>
+            <td>${c.email}</td>
+            <td style="color: var(--green); font-weight: 600;">$${(c.total_spent_cents / 100).toFixed(2)}</td>
+            <td>${c.license_count}</td>
+            <td style="color: var(--text-muted);">${new Date(c.created_at).toLocaleDateString()}</td>
+          </tr>
+        `).join('');
+      } catch (e) {
+        console.error('Customers failed', e);
+      }
+    }
+
+    async function revokeLicense(id, key) {
+      if (!confirm(`Are you sure you want to REVOKE license ${key}? This will immediately invalidate the license and deactivate any running Macs.`)) {
+        return;
+      }
+      try {
+        const res = await fetch(`/api/admin/licenses/${id}/revoke`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ reason: 'Admin revoked key via dashboard' })
+        });
+        const data = await res.json();
+        if (data.success) {
+          loadMetrics();
+          loadLicenses();
+        } else {
+          alert('Failed: ' + data.error);
+        }
+      } catch (e) {
+        alert('Revocation error: ' + e.message);
+      }
+    }
+
+    async function reactivateLicense(id, key) {
+      if (!confirm(`Reactivate license ${key}?`)) return;
+      try {
+        const res = await fetch(`/api/admin/licenses/${id}/reactivate`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (data.success) {
+          loadMetrics();
+          loadLicenses();
+        }
+      } catch (e) {
+        alert('Reactivation error: ' + e.message);
+      }
+    }
+
+    function openIssueModal() {
+      document.getElementById('issueModal').style.display = 'flex';
+      document.getElementById('issueEmail').focus();
+    }
+    function closeIssueModal() {
+      document.getElementById('issueModal').style.display = 'none';
+    }
+
+    async function handleIssueSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('issueEmail').value.trim();
+      const name = document.getElementById('issueName').value.trim();
+      const planType = document.getElementById('issuePlan').value;
+      const notes = document.getElementById('issueNotes').value.trim();
+
+      try {
+        const res = await fetch('/api/admin/licenses/create-manual', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ email, name, planType, notes })
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert(`License successfully created!\n\nKey: ${data.license.licenseKey}\nSent to: ${data.license.email}`);
+          closeIssueModal();
+          loadMetrics();
+          loadLicenses();
+        } else {
+          alert('Error: ' + data.error);
+        }
+      } catch (err) {
+        alert('Failed: ' + err.message);
+      }
+    }
+
+    // Check auth on page load
+    checkAuth();
+  </script>
+</body>
+</html>

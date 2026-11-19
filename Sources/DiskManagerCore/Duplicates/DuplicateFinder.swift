@@ -61,7 +61,8 @@ public actor DuplicateFinder {
                             size: Int64(firstSize),
                             modificationDate: modDate,
                             // Suggest keeping the first/original file, mark others for deletion
-                            isMarkedForDeletion: index > 0
+                            isMarkedForDeletion: index > 0,
+                            isOriginal: index == 0
                         ))
                     }
 

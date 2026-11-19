@@ -46,15 +46,17 @@ public enum StorageCategory: String, Codable, Sendable, CaseIterable {
 }
 
 public enum SafetyLevel: String, Codable, Sendable {
-    case safe = "Safe to Delete"
-    case reviewRecommended = "Review Recommended"
-    case caution = "Caution Required"
+    case safe = "Safe to clean"
+    case reviewRecommended = "Review recommended"
+    case caution = "Review before cleaning"
+    case blocked = "System protected"
 
     public var badgeColorHex: String {
         switch self {
         case .safe: return "#34C759" // Apple Green
         case .reviewRecommended: return "#FF9500" // Apple Orange
-        case .caution: return "#FF3B30" // Apple Red
+        case .caution: return "#FF9500" // Apple Orange
+        case .blocked: return "#FF3B30" // Apple Red
         }
     }
 }

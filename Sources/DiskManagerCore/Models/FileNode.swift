@@ -46,6 +46,36 @@ public final class FileNode: Identifiable, @unchecked Sendable {
         }
     }
 
+    public func sortedChildren(by sortOption: ExplorerSortOption) -> [FileNode] {
+        var regular = children.filter {
+            !$0.name.contains("hidden space") && !$0.name.contains("smaller objects")
+        }
+        let special = children.filter {
+            $0.name.contains("hidden space") || $0.name.contains("smaller objects")
+        }
+
+        switch sortOption {
+        case .sizeDescending:
+            regular.sort { $0.size > $1.size }
+        case .sizeAscending:
+            regular.sort { $0.size < $1.size }
+        case .nameAscending:
+            regular.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case .nameDescending:
+            regular.sort { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
+        case .dateModifiedDescending:
+            regular.sort {
+                ($0.modificationDate ?? .distantPast) > ($1.modificationDate ?? .distantPast)
+            }
+        case .dateModifiedAscending:
+            regular.sort {
+                ($0.modificationDate ?? .distantPast) < ($1.modificationDate ?? .distantPast)
+            }
+        }
+
+        return regular + special
+    }
+
     public func calculateAggregateSizes() {
         if isDirectory && !children.isEmpty {
             var total: Int64 = 0

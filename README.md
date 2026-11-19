@@ -1,16 +1,16 @@
-# 🧹 DiskSweep — Modern, Fast & Transparent macOS Storage Manager
+# 🌈 Otence Arc — Modern, Fast & Transparent macOS Storage & Rescue Manager
 
-> **DaisyDisk’s visual elegance + CleanMyMac’s cleaning power — without the \$39/year subscription or background bloatware.**
+> **DaisyDisk’s visual elegance + CleanMyMac’s cleaning power + Professional Data Rescue & Repair — without the \$39/year subscription or background bloatware.**
 
 Built 100% in native **Swift 6 & SwiftUI** for macOS 13+.
 
 ---
 
-## 🌟 Why DiskSweep?
+## 🌟 Why Otence Arc?
 
-| Feature | CleanMyMac X / 5 | DaisyDisk | **DiskSweep** |
+| Feature | CleanMyMac X / 5 | DaisyDisk | **Otence Arc** |
 | :--- | :--- | :--- | :--- |
-| **Price** | \$39.95/year or \$89.95 | \$9.99 one-time | **\$14.99 one-time lifetime** (Free tier available) |
+| **Price** | \$39.95/year or \$89.95 | \$9.99 one-time | **\$9.99 one-time lifetime** (Free tier available) |
 | **Interactive Sunburst Map** | ❌ No | ✅ Yes | ✅ **Yes (Interactive Canvas)** |
 | **Smart System & User Cleaner** | ✅ Yes | ❌ No | ✅ **Yes (Zero-risk cache/log cleaner)** |
 | **Deep App Residual Uninstaller** | ✅ Yes | ❌ No | ✅ **Yes (Detects plists, App Support, Caches)** |
@@ -62,6 +62,20 @@ Built 100% in native **Swift 6 & SwiftUI** for macOS 13+.
   3. Full SHA-256 validation (guarantees identical byte equality).
 * Keeps the original file safe and marks copies for reversible trash recycling.
 
+### 6. 🛠️ Data Rescue & Corrupted File Repair Studio
+* **Format-Aware File Repair**:
+  * **Videos (MP4 / MOV)**: Reconstructs severed `moov` atom indices caused by camera crashes or interrupted recordings using reference video sample grafting. Fast-start atom re-positioning.
+  * **Photos (JPEG / PNG)**: Restores broken SOI (`0xFFD8`)/EOI boundary markers and missing PNG `IEND` trailer chunks.
+  * **Documents & Archives (DOCX / XLSX / ZIP)**: Scans valid local file entries and synthesizes reconstructed Central Directory headers to salvage documents.
+* **APFS Snapshot Rescue**:
+  * Discovers hidden local APFS snapshots created by macOS and Time Machine.
+  * Mounts snapshots read-only to browse and recover files that were deleted in past hours/days.
+* **AutoSave & Crash Recovery Vault**:
+  * Deep scans Microsoft Office AutoRecovery, Apple Pages/Keynote drafts, and macOS system auto-save vaults for lost or unsaved work.
+  2. 4KB header prefix hash (discards non-matching file contents).
+  3. Full SHA-256 validation (guarantees identical byte equality).
+* Keeps the original file safe and marks copies for reversible trash recycling.
+
 ---
 
 ## 💰 Pricing & Monetization Strategy
@@ -92,10 +106,10 @@ Built 100% in native **Swift 6 & SwiftUI** for macOS 13+.
 swift run DiskSweepApp
 ```
 
-### Build as a Standalone macOS App Bundle (`DiskSweep.app`)
+### Build as a Standalone macOS App Bundle (`Otence Arc.app`)
 ```bash
 ./scripts/build_app.sh
-open build/DiskSweep.app
+open "build/Otence Arc.app"
 ```
 
 ### Run the CLI Tool

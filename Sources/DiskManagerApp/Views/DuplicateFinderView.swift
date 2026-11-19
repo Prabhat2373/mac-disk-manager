@@ -3,7 +3,6 @@ import DiskManagerCore
 
 public struct DuplicateFinderView: View {
     @ObservedObject var appState: AppState
-    @State private var showingConfirm = false
 
     public var totalReclaimable: Int64 {
         appState.duplicateGroups.reduce(0) { $0 + $1.reclaimableSize }
@@ -17,8 +16,8 @@ public struct DuplicateFinderView: View {
 
             if appState.isScanningDuplicates {
                 VStack(spacing: 16) {
-                    ProgressView().scaleEffect(1.3)
-                    Text("Scanning for Duplicate Files...")
+                    ProgressView().scaleEffect(1.2)
+                    Text("Scanning for Duplicates...")
                         .font(.headline)
                     Text(appState.duplicateScanStatus)
                         .font(.caption)
@@ -29,7 +28,7 @@ public struct DuplicateFinderView: View {
                 emptyDuplicatesView
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 16) {
+                    LazyVStack(spacing: 14) {
                         ForEach($appState.duplicateGroups) { $group in
                             duplicateGroupCard(group: $group)
                         }
@@ -41,11 +40,21 @@ public struct DuplicateFinderView: View {
     }
 
     private var headerBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Duplicate File Finder")
-                    .font(.title2.bold())
-                Text("Fast byte & hash analysis to locate exact duplicate copies safely.")
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.teal, Color(red: 0.15, green: 0.65, blue: 0.75)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 38, height: 38)
+                    .shadow(color: Color.teal.opacity(0.25), radius: 3, y: 1)
+                Image(systemName: "square.on.square.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Duplicate Finder")
+                    .font(.title3.bold())
+                Text("Find identical files on your Mac and safely remove duplicate copies.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -53,15 +62,16 @@ public struct DuplicateFinderView: View {
             Spacer()
 
             if !appState.duplicateGroups.isEmpty {
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 2) {
                     Text("Reclaimable")
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundColor(.secondary)
                     Text(ByteFormatter.format(totalReclaimable))
                         .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .foregroundColor(.accentColor)
                 }
-                .padding(.trailing, 16)
+                .padding(.trailing, 12)
 
                 Button(action: {
                     appState.requestDuplicateRemovalConfirmation()
@@ -69,10 +79,11 @@ public struct DuplicateFinderView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "trash.fill")
                         Text("Remove Marked Copies")
+                            .fontWeight(.semibold)
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .controlSize(.regular)
                 .disabled(totalReclaimable == 0 || appState.isCleaning)
             }
 
@@ -85,83 +96,94 @@ public struct DuplicateFinderView: View {
                 Image(systemName: "arrow.clockwise")
             }
             .buttonStyle(.bordered)
-            .controlSize(.large)
+            .controlSize(.regular)
         }
-        .padding(20)
-        .background(Color(NSColor.controlBackgroundColor))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(Color(NSColor.windowBackgroundColor))
     }
 
     private func duplicateGroupCard(group: Binding<DuplicateGroup>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Image(systemName: "square.on.square")
-                    .foregroundColor(.accentColor)
-                Text("\(group.wrappedValue.files.count) Identical Copies")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("(\(group.wrappedValue.formattedSingleSize) each)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.teal.opacity(0.12))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: "doc.on.doc.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(.teal)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group.wrappedValue.fileName)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text("\(group.wrappedValue.count) copies • \(group.wrappedValue.formattedSingleFileSize) each")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
 
                 Spacer()
 
-                Text("Waste: \(group.wrappedValue.formattedReclaimable)")
-                    .font(.caption.bold())
-                    .foregroundColor(.orange)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Reclaim \(group.wrappedValue.formattedReclaimableSize)")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(.teal)
+                }
             }
 
             Divider()
 
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 ForEach(group.files) { $file in
                     HStack {
-                        Toggle("", isOn: $file.isMarkedForDeletion)
-                            .toggleStyle(.checkbox)
-                            .labelsHidden()
-
-                        Image(systemName: file.isMarkedForDeletion ? "trash" : "checkmark.circle.fill")
-                            .foregroundColor(file.isMarkedForDeletion ? .red : .green)
-                            .font(.caption)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(file.name)
-                                .font(.system(size: 12, weight: .medium))
-                            Text(file.path)
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
+                        if !file.isOriginal {
+                            Toggle("", isOn: $file.isMarkedForDeletion)
+                                .toggleStyle(.checkbox)
+                                .labelsHidden()
+                        } else {
+                            Image(systemName: "checkmark.shield.fill")
+                                .foregroundColor(.green)
+                                .frame(width: 16)
                         }
+
+                        Text(file.path)
+                            .font(.caption)
+                            .foregroundColor(file.isOriginal ? .primary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
 
                         Spacer()
 
-                        if !file.isMarkedForDeletion {
-                            Text("Original (Keep)")
-                                .font(.caption2.bold())
+                        if file.isOriginal {
+                            Text("ORIGINAL")
+                                .font(.system(size: 9, weight: .bold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Capsule().fill(Color.green.opacity(0.15)))
                                 .foregroundColor(.green)
                         }
                     }
-                    .padding(.vertical, 3)
+                    .padding(.vertical, 2)
                 }
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(NSColor.cardBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.gray.opacity(0.12), lineWidth: 1)
-        )
+        .padding(14)
+        .appleCardStyle(cornerRadius: 12)
     }
 
     private var emptyDuplicatesView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "square.on.square")
-                .font(.system(size: 48))
-                .foregroundColor(.accentColor)
+            ZStack {
+                Circle()
+                    .fill(Color.teal.opacity(0.12))
+                    .frame(width: 72, height: 72)
+                Image(systemName: "square.on.square")
+                    .font(.system(size: 34))
+                    .foregroundColor(.teal)
+            }
+
             Text("Find Duplicate Files")
                 .font(.title3.bold())
             Text("Scan folders for identical duplicate files using high-speed content hashing.")
@@ -176,7 +198,7 @@ public struct DuplicateFinderView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .controlSize(.regular)
 
                 Button("Scan Documents") {
                     let docs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents")
@@ -185,7 +207,7 @@ public struct DuplicateFinderView: View {
                     }
                 }
                 .buttonStyle(.bordered)
-                .controlSize(.large)
+                .controlSize(.regular)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

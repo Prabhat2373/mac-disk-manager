@@ -87,10 +87,18 @@ public actor RecoveryManager {
     private let manifestURL: URL
 
     public init() {
-        let appSupport = FileManager.default.homeDirectoryForCurrentUser
+        let newSupport = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/OtenceArc/Recovery")
+        let oldSupport = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/DiskSweep/Recovery")
-        try? FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
-        self.manifestURL = appSupport.appendingPathComponent("recovery_manifest.json")
+        try? FileManager.default.createDirectory(at: newSupport, withIntermediateDirectories: true)
+
+        let newManifest = newSupport.appendingPathComponent("recovery_manifest.json")
+        let oldManifest = oldSupport.appendingPathComponent("recovery_manifest.json")
+        if !FileManager.default.fileExists(atPath: newManifest.path) && FileManager.default.fileExists(atPath: oldManifest.path) {
+            try? FileManager.default.copyItem(at: oldManifest, to: newManifest)
+        }
+        self.manifestURL = newManifest
     }
 
     /// Loads all recorded recovery sessions from local disk

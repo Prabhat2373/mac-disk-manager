@@ -17,7 +17,7 @@ public struct DeveloperToolsView: View {
 
             if appState.isScanningDeveloper {
                 VStack(spacing: 16) {
-                    ProgressView().scaleEffect(1.3)
+                    ProgressView().scaleEffect(1.2)
                     Text("Scanning Developer Caches...")
                         .font(.headline)
                     Text("Searching Xcode DerivedData, simulator caches, and node_modules.")
@@ -29,7 +29,7 @@ public struct DeveloperToolsView: View {
                 emptyDevView
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 16) {
+                    LazyVStack(spacing: 14) {
                         ForEach($appState.developerItems) { $item in
                             devItemCard(item: $item)
                         }
@@ -41,11 +41,21 @@ public struct DeveloperToolsView: View {
     }
 
     private var headerBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Developer Space Saver")
-                    .font(.title2.bold())
-                Text("Reclaim 10GB–100GB from Xcode DerivedData, simulators, and heavy node_modules.")
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.indigo, Color.purple], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 38, height: 38)
+                    .shadow(color: Color.indigo.opacity(0.25), radius: 3, y: 1)
+                Image(systemName: "hammer.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Developer Tools")
+                    .font(.title3.bold())
+                Text("Clean Xcode build data, simulator runtimes, and unused package caches.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }
@@ -53,26 +63,28 @@ public struct DeveloperToolsView: View {
             Spacer()
 
             if !appState.developerItems.isEmpty {
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 2) {
                     Text("Reclaimable")
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundColor(.secondary)
                     Text(ByteFormatter.format(totalDevReclaimable))
                         .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .foregroundColor(.accentColor)
                 }
-                .padding(.trailing, 16)
+                .padding(.trailing, 12)
 
                 Button(action: {
                     appState.requestDeveloperCleanConfirmation()
                 }) {
                     HStack(spacing: 6) {
-                        Image(systemName: "hammer.fill")
-                        Text("Clean Dev Bloat")
+                        Image(systemName: "trash.fill")
+                        Text("Clean Selected")
+                            .fontWeight(.semibold)
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .controlSize(.regular)
                 .disabled(totalDevReclaimable == 0 || appState.isCleaning)
             }
 
@@ -84,15 +96,16 @@ public struct DeveloperToolsView: View {
                 Image(systemName: "arrow.clockwise")
             }
             .buttonStyle(.bordered)
-            .controlSize(.large)
+            .controlSize(.regular)
         }
-        .padding(20)
-        .background(Color(NSColor.controlBackgroundColor))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(Color(NSColor.windowBackgroundColor))
     }
 
     private func devItemCard(item: Binding<JunkItem>) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 10) {
                 Toggle("", isOn: item.isSelected)
                     .toggleStyle(.checkbox)
                     .labelsHidden()
@@ -102,14 +115,31 @@ public struct DeveloperToolsView: View {
                         }
                     }
 
-                Image(systemName: "hammer.circle.fill")
-                    .font(.title2)
-                    .foregroundColor(.accentColor)
-                    .frame(width: 32)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.indigo.opacity(0.12))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: "hammer.fill")
+                        .font(.system(size: 14))
+                        .foregroundColor(.indigo)
+                }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(item.wrappedValue.title)
-                        .font(.system(size: 15, weight: .semibold))
+                    HStack {
+                        Text(item.wrappedValue.title)
+                            .font(.system(size: 14, weight: .semibold))
+
+                        Text(item.wrappedValue.safetyLevel.rawValue)
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(item.wrappedValue.safetyLevel == .safe ? Color.green.opacity(0.18) : Color.orange.opacity(0.18))
+                            )
+                            .foregroundColor(item.wrappedValue.safetyLevel == .safe ? .green : .orange)
+                    }
+
                     Text(item.wrappedValue.description)
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -119,14 +149,15 @@ public struct DeveloperToolsView: View {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(item.wrappedValue.formattedTotalSize)
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                     Text("\(item.wrappedValue.fileCount) targets")
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
             }
 
-            DisclosureGroup("Inspect \(item.wrappedValue.fileCount) Artifacts") {
+            DisclosureGroup("Inspect Developer Build Folders (\(item.wrappedValue.fileCount))") {
                 VStack(spacing: 6) {
                     ForEach(item.files) { $file in
                         HStack {
@@ -134,8 +165,8 @@ public struct DeveloperToolsView: View {
                                 .toggleStyle(.checkbox)
                                 .labelsHidden()
 
-                            Image(systemName: "cube.box")
-                                .font(.caption)
+                            Image(systemName: "folder")
+                                .font(.caption2)
                                 .foregroundColor(.secondary)
 
                             Text(file.name)
@@ -153,29 +184,29 @@ public struct DeveloperToolsView: View {
                     }
                 }
                 .padding(.top, 6)
+                .padding(.horizontal, 4)
             }
             .font(.caption)
             .accentColor(.secondary)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(NSColor.cardBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.gray.opacity(0.12), lineWidth: 1)
-        )
+        .padding(14)
+        .appleCardStyle(cornerRadius: 12)
     }
 
     private var emptyDevView: some View {
         VStack(spacing: 16) {
-            Image(systemName: "hammer")
-                .font(.system(size: 48))
-                .foregroundColor(.accentColor)
-            Text("Developer Space Diagnostic")
+            ZStack {
+                Circle()
+                    .fill(Color.indigo.opacity(0.12))
+                    .frame(width: 72, height: 72)
+                Image(systemName: "hammer.fill")
+                    .font(.system(size: 34))
+                    .foregroundColor(.indigo)
+            }
+
+            Text("Developer Storage Optimizer")
                 .font(.title3.bold())
-            Text("Find gigs of Xcode build caches, simulators, and old node_modules.")
+            Text("Find gigabytes of Xcode build caches, simulators, and old node_modules.")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
 
@@ -185,7 +216,7 @@ public struct DeveloperToolsView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .controlSize(.regular)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

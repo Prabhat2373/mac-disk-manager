@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Successful — DiskSweep</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      background: #0c0d10;
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 24px;
+    }
+    .card {
+      background: #171922;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 20px;
+      width: 100%;
+      max-width: 520px;
+      padding: 40px;
+      text-align: center;
+      box-shadow: 0 25px 70px rgba(0,0,0,0.7);
+    }
+    .check-icon {
+      width: 68px;
+      height: 68px;
+      background: rgba(48, 209, 88, 0.15);
+      color: #30d158;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; }
+    p { color: #8f93a2; font-size: 0.95rem; margin-bottom: 28px; line-height: 1.5; }
+    .key-box {
+      background: rgba(255,255,255,0.04);
+      border: 1px dashed rgba(255,255,255,0.2);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 24px;
+      text-align: center;
+    }
+    .key-label { font-size: 0.75rem; text-transform: uppercase; color: #8f93a2; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .key-value {
+      font-family: SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #42a5f5;
+      letter-spacing: 0.05em;
+      user-select: all;
+    }
+    .btn-copy {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      margin-top: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-copy:hover { background: rgba(255,255,255,0.15); }
+    .instructions {
+      text-align: left;
+      background: rgba(0, 113, 227, 0.08);
+      border-left: 3px solid #0071e3;
+      padding: 14px 16px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      color: #c4d9fd;
+      margin-bottom: 24px;
+    }
+    .btn-home {
+      display: inline-block;
+      background: #0071e3;
+      color: #fff;
+      text-decoration: none;
+      padding: 12px 24px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="check-icon"><i class="fa-solid fa-check"></i></div>
+    <h1>Thank You for Your Order!</h1>
+    <p>Your payment has been verified and your lifetime license has been generated.</p>
+
+    <div class="key-box">
+      <div class="key-label">Your License Key</div>
+      <div class="key-value" id="licenseKey">SWP-PRO1-XXXX-XXXX-XXXX</div>
+      <button class="btn-copy" onclick="copyKey()">
+        <i class="fa-regular fa-copy"></i> <span id="copyText">Copy Key</span>
+      </button>
+    </div>
+
+    <div class="instructions">
+      <strong>How to activate on your Mac:</strong>
+      <ol style="margin-left: 18px; margin-top: 6px;">
+        <li>Open <strong>DiskSweep</strong> on your Mac.</li>
+        <li>Go to <strong>Licensing & About</strong> in the sidebar.</li>
+        <li>Click <strong>"Enter License Key..."</strong> and paste your key.</li>
+      </ol>
+    </div>
+
+    <a href="/" class="btn-home"><i class="fa-solid fa-house"></i> Return to Homepage</a>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get('session_id');
+
+    async function loadOrder() {
+      if (!sessionId) return;
+      try {
+        const res = await fetch(`/api/checkout/order-status?session_id=${sessionId}`);
+        const data = await res.json();
+        if (data.order && data.order.license_key) {
+          document.getElementById('licenseKey').innerText = data.order.license_key;
+        }
+      } catch (err) {
+        console.error('Failed to load order', err);
+      }
+    }
+    loadOrder();
+
+    function copyKey() {
+      const text = document.getElementById('licenseKey').innerText;
+      navigator.clipboard.writeText(text);
+      document.getElementById('copyText').innerText = 'Copied!';
+      setTimeout(() => { document.getElementById('copyText').innerText = 'Copy Key'; }, 2000);
+    }
+  </script>
+</body>
+</html>
