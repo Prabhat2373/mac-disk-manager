@@ -9,7 +9,7 @@ const { sendLicenseEmail } = require('./mailer');
 
 const app = express();
 const PORT = process.env.PORT || 4000;
-const ADMIN_API_KEY = process.env.ADMIN_API_KEY || 'disksweep_admin_secret_key_2026';
+const ADMIN_API_KEY = process.env.ADMIN_API_KEY;
 const PUBLIC_URL = process.env.PUBLIC_URL || `http://localhost:${PORT}`;
 
 // In-memory active Super Admin login sessions (token -> { username, createdAt })
@@ -20,30 +20,29 @@ const stripeKey = process.env.STRIPE_SECRET_KEY && process.env.STRIPE_SECRET_KEY
   ? process.env.STRIPE_SECRET_KEY
   : null;
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
+const simulatorEnabled = !stripe && process.env.NODE_ENV !== 'production'
+  && process.env.ENABLE_CHECKOUT_SIMULATOR === 'true';
+const adminSessionLifetime = 7 * 24 * 60 * 60 * 1000;
 
 // Raw body for Stripe Webhook verification
 app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), (req, res) => {
   const sig = req.headers['stripe-signature'];
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
+  if (!stripe || !webhookSecret || !sig) {
+    return res.status(400).send('Stripe webhook verification unavailable.');
+  }
+
   let event;
-  if (stripe && webhookSecret && webhookSecret.startsWith('whsec_')) {
-    try {
-      event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
-    } catch (err) {
-      console.error(`⚠️ Webhook signature verification failed:`, err.message);
-      return res.status(400).send(`Webhook Error: ${err.message}`);
-    }
-  } else {
-    try {
-      event = JSON.parse(req.body.toString());
-    } catch (e) {
-      return res.status(400).send('Invalid JSON');
-    }
+  try {
+    event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+  } catch {
+    return res.status(400).send('Invalid Stripe webhook signature.');
   }
 
   // Handle successful checkout
-  if (event.type === 'checkout.session.completed') {
+  if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type)
+      && event.data.object.payment_status === 'paid') {
     const session = event.data.object;
     fulfillCheckoutOrder({
       email: session.customer_details?.email || session.customer_email,
@@ -72,44 +71,55 @@ function fulfillCheckoutOrder({ email, name, planType, amountCents, stripeSessio
   const planName = cleanPlan === 'proFamily' ? 'Pro Family / Multi-Mac (3 Macs)' : 'Pro (Lifetime Single Mac)';
   const maxDevices = cleanPlan === 'proFamily' ? 3 : 1;
 
-  // 1. Upsert Customer
-  let customer = db.prepare('SELECT * FROM customers WHERE email = ?').get(cleanEmail);
-  if (!customer) {
-    const custId = 'cust_' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
+  const issued = db.transaction(() => {
+    const existing = stripeSessionId && db.prepare(
+      'SELECT id FROM licenses WHERE stripe_session_id = ?'
+    ).get(stripeSessionId);
+    if (existing) return null;
+
+    // 1. Upsert Customer
+    let customer = db.prepare('SELECT * FROM customers WHERE email = ?').get(cleanEmail);
+    if (!customer) {
+      const custId = 'cust_' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
+      db.prepare(`
+        INSERT INTO customers (id, email, name, stripe_customer_id, total_spent_cents)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(custId, cleanEmail, name || 'Customer', stripeCustomerId || null, amountCents || 0);
+      customer = { id: custId, email: cleanEmail, name: name || 'Customer' };
+    } else {
+      db.prepare(`
+        UPDATE customers
+        SET total_spent_cents = total_spent_cents + ?,
+            stripe_customer_id = COALESCE(?, stripe_customer_id)
+        WHERE id = ?
+      `).run(amountCents || 0, stripeCustomerId || null, customer.id);
+    }
+
+    // 2. Generate cryptographically signed license key
+    const licenseKey = generateLicenseKey(cleanPlan);
+    const licenseId = 'lic_' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
+
     db.prepare(`
-      INSERT INTO customers (id, email, name, stripe_customer_id, total_spent_cents)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(custId, cleanEmail, name || 'Customer', stripeCustomerId || null, amountCents || 0);
-    customer = { id: custId, email: cleanEmail, name: name || 'Customer' };
-  } else {
+      INSERT INTO licenses (id, customer_id, license_key, plan_type, plan_name, max_devices, status, stripe_session_id, stripe_payment_intent)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
+    `).run(licenseId, customer.id, licenseKey, cleanPlan, planName, maxDevices, stripeSessionId || null, stripePaymentIntent || null);
+
+    // 3. Log Audit
     db.prepare(`
-      UPDATE customers 
-      SET total_spent_cents = total_spent_cents + ?,
-          stripe_customer_id = COALESCE(?, stripe_customer_id)
-      WHERE id = ?
-    `).run(amountCents || 0, stripeCustomerId || null, customer.id);
-  }
+      INSERT INTO audit_logs (id, action, target_type, target_id, details)
+      VALUES (?, 'LICENSE_CREATED', 'LICENSE', ?, ?)
+    `).run(
+      crypto.randomUUID(),
+      licenseId,
+      `Issued ${cleanPlan} license for ${cleanEmail} (Stripe: ${stripeSessionId || 'Direct'})`
+    );
 
-  // 2. Generate cryptographically signed license key
-  const licenseKey = generateLicenseKey(cleanPlan);
-  const licenseId = 'lic_' + crypto.randomUUID().replace(/-/g, '').substring(0, 12);
 
-  db.prepare(`
-    INSERT INTO licenses (id, customer_id, license_key, plan_type, plan_name, max_devices, status, stripe_session_id, stripe_payment_intent)
-    VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
-  `).run(licenseId, customer.id, licenseKey, cleanPlan, planName, maxDevices, stripeSessionId || null, stripePaymentIntent || null);
 
-  // 3. Log Audit
-  db.prepare(`
-    INSERT INTO audit_logs (id, action, target_type, target_id, details)
-    VALUES (?, 'LICENSE_CREATED', 'LICENSE', ?, ?)
-  `).run(
-    crypto.randomUUID(),
-    licenseId,
-    `Issued ${cleanPlan} key ${licenseKey} for ${cleanEmail} (Stripe: ${stripeSessionId || 'Direct'})`
-  );
-
-  console.log(`✅ [License Issued] ${cleanPlan} -> ${cleanEmail}: ${licenseKey}`);
+    return { customer, licenseKey, licenseId };
+  }).immediate();
+  if (!issued) return null;
+  const { customer, licenseKey, licenseId } = issued;
 
   // 4. Send Email with License Key & Invoice
   sendLicenseEmail({
@@ -176,12 +186,13 @@ app.post('/api/checkout/create-session', async (req, res) => {
 
       return res.json({ checkoutUrl: session.url, mode: 'stripe' });
     } catch (err) {
-      console.warn('⚠️ Stripe API call failed, falling back to Interactive Test Checkout Simulator:', err.message);
-      // Fallback to simulator below instead of throwing 500 error!
+      console.warn('⚠️ Stripe API call failed, checkout creation failed:', err.message);
+      return res.status(502).json({ error: 'Checkout is temporarily unavailable.' });
     }
   }
 
   // Fallback: Simulator mode for testing without needing Stripe API key right away
+  if (!simulatorEnabled) return res.status(503).json({ error: 'Checkout is unavailable.' });
   const mockSessionId = 'mock_sess_' + crypto.randomBytes(8).toString('hex');
   res.json({
     checkoutUrl: `${PUBLIC_URL}/checkout/simulate.html?plan=${plan}&email=${encodeURIComponent(email || '')}&machine=${encodeURIComponent(machine || '')}&session_id=${mockSessionId}`,
@@ -216,33 +227,17 @@ app.post('/api/checkout/create-payment-intent', async (req, res) => {
   }
 
   // Fallback for testing
+  if (!simulatorEnabled) return res.status(503).json({ error: 'Checkout is unavailable.' });
   const mockSecret = 'pi_mock_' + crypto.randomBytes(12).toString('hex') + '_secret_' + crypto.randomBytes(12).toString('hex');
   res.json({ clientSecret: mockSecret, paymentIntentId: 'pi_sim_' + Date.now(), mode: 'simulator' });
 });
 
 // Confirm and Fulfill direct element payment
-app.post('/api/checkout/confirm-intent', (req, res) => {
-  const { paymentIntentId, email, name, planType } = req.body;
-  if (!email || !email.includes('@')) {
-    return res.status(400).json({ error: 'Valid email is required.' });
-  }
-
-  const result = fulfillCheckoutOrder({
-    email,
-    name: name || 'Valued Customer',
-    planType: planType || 'proSingle',
-    amountCents: planType === 'proFamily' ? 1999 : 999,
-    stripeSessionId: 'intent_' + Date.now(),
-    stripePaymentIntent: paymentIntentId || ('pi_' + Date.now())
-  });
-
-  res.json({ success: true, license: result });
-});
-
 // Fulfill simulated test checkout
 app.post('/api/checkout/simulate-fulfillment', (req, res) => {
+  if (!simulatorEnabled) return res.sendStatus(404);
   const { planType, email, name, sessionId } = req.body;
-  if (!email || !email.includes('@')) {
+  if (typeof email !== 'string' || !email.includes('@')) {
     return res.status(400).json({ error: 'Valid email is required.' });
   }
 
@@ -261,7 +256,7 @@ app.post('/api/checkout/simulate-fulfillment', (req, res) => {
 // Look up order status by session_id
 app.get('/api/checkout/order-status', (req, res) => {
   const sessionId = req.query.session_id;
-  if (!sessionId) {
+  if (typeof sessionId !== 'string' || !sessionId) {
     return res.status(400).json({ error: 'session_id required' });
   }
 
@@ -301,23 +296,15 @@ app.post('/api/v1/license/activate', (req, res) => {
   }
 
   // Look up in database
-  let license = db.prepare(`
+  const license = db.prepare(`
     SELECT l.*, c.email as customer_email
     FROM licenses l
     JOIN customers c ON l.customer_id = c.id
     WHERE l.license_key = ?
   `).get(cleanKey);
 
-  // If this was an offline valid key not yet in database (e.g. Master demo or seed key), provision it automatically
   if (!license) {
-    const custEmail = (email && email.includes('@')) ? email.trim().toLowerCase() : 'offline-activated@disksweep.app';
-    const autoFulfill = fulfillCheckoutOrder({
-      email: custEmail,
-      planType: sigResult.planType,
-      amountCents: sigResult.planType === 'proFamily' ? 1999 : 999,
-      stripeSessionId: 'offline_seed_' + Date.now()
-    });
-    license = db.prepare('SELECT * FROM licenses WHERE license_key = ?').get(cleanKey);
+    return res.status(404).json({ success: false, message: 'License key not found.' });
   }
 
   if (license.status === 'revoked') {
@@ -440,7 +427,7 @@ app.post('/api/v1/license/verify', (req, res) => {
 // Super Admin Login
 app.post('/api/admin/login', (req, res) => {
   const { username, password } = req.body;
-  if (!username || !password) {
+  if (typeof username !== 'string' || !username || typeof password !== 'string' || !password) {
     return res.status(400).json({ error: 'Username and password are required.' });
   }
 
@@ -489,17 +476,21 @@ app.post('/api/admin/logout', (req, res) => {
 function requireAdminAuth(req, res, next) {
   const authHeader = req.headers['authorization'] || '';
   const token = authHeader.replace('Bearer ', '').trim();
-  const queryKey = req.query.admin_key;
 
   // Direct backend API key match (for server-to-server or automation)
-  if (token === ADMIN_API_KEY || queryKey === ADMIN_API_KEY) {
+  if (ADMIN_API_KEY && token === ADMIN_API_KEY) {
     req.adminUser = { username: 'root_api_key', role: 'SUPER_ADMIN' };
     return next();
   }
 
   // Super Admin session token match
   if (token && superAdminSessions.has(token)) {
-    req.adminUser = superAdminSessions.get(token);
+    const session = superAdminSessions.get(token);
+    if (Date.now() - session.createdAt >= adminSessionLifetime) {
+      superAdminSessions.delete(token);
+      return res.sendStatus(401);
+    }
+    req.adminUser = session;
     return next();
   }
 
@@ -636,7 +627,7 @@ app.post('/api/admin/licenses/:id/reactivate', requireAdminAuth, (req, res) => {
 // Generate and issue manual license for a customer
 app.post('/api/admin/licenses/create-manual', requireAdminAuth, (req, res) => {
   const { email, name, planType, notes } = req.body;
-  if (!email || !email.includes('@')) {
+  if (typeof email !== 'string' || !email.includes('@')) {
     return res.status(400).json({ error: 'Valid customer email is required.' });
   }
 
@@ -673,7 +664,6 @@ app.listen(PORT, () => {
      Otence Arc SaaS Platform Server Running on Port ${PORT}
      Website & Checkout:  ${PUBLIC_URL}
      Admin Dashboard:     ${PUBLIC_URL}/admin/
-     Admin Key:           ${ADMIN_API_KEY}
   ========================================================
   `);
 });

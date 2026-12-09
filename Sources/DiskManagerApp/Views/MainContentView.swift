@@ -92,12 +92,12 @@ public struct MainContentView: View {
                 cornerRadius: 14
             )
 
-            Text("Cleanup Successfully Finished")
+            Text("Cleanup Results")
                 .font(.title2.bold())
 
             if let result = appState.lastCleanResult {
                 VStack(spacing: 10) {
-                    Text("Reclaimed \(result.formattedBytesFreed)")
+                    Text("Moved to Trash · \(result.formattedBytesFreed)")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundColor(.accentColor)

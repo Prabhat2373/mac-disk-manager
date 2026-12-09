@@ -71,20 +71,25 @@ db.exec(`
   );
 `);
 
+db.exec(`
+  CREATE INDEX IF NOT EXISTS licenses_stripe_session_idx ON licenses(stripe_session_id);
+  CREATE INDEX IF NOT EXISTS licenses_customer_idx ON licenses(customer_id);
+`);
+
 function hashPassword(password) {
   return crypto.createHash('sha256').update(password + (process.env.ADMIN_API_KEY || 'disksweep_salt')).digest('hex');
 }
 
 // Seed default Super Admin user if not exists
 const existingSuperAdmin = db.prepare('SELECT * FROM super_admins WHERE username = ?').get('admin');
-if (!existingSuperAdmin) {
+if (!existingSuperAdmin && process.env.SUPER_ADMIN_PASSWORD) {
   const adminId = 'admin_' + crypto.randomUUID().replace(/-/g, '').substring(0, 8);
-  const defaultPass = process.env.SUPER_ADMIN_PASSWORD || 'DiskSweep@Admin2026!';
+  const defaultPass = process.env.SUPER_ADMIN_PASSWORD;
   db.prepare(`
     INSERT INTO super_admins (id, username, email, password_hash)
     VALUES (?, 'admin', 'admin@disksweep.app', ?)
   `).run(adminId, hashPassword(defaultPass));
-  console.log(`👑 [Super Admin Initialized] Username: admin | Password: ${defaultPass}`);
+  console.log(`👑 [Super Admin Initialized] Username: admin`);
 }
 
 const SALT = process.env.LICENSE_SALT || 'DiskSweep_Secret_Licensing_Salt_2026_Secure';

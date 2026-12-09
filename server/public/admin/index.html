@@ -608,8 +608,8 @@
             <tr>
               <td class="key-cell">${lic.license_key}</td>
               <td>
-                <div style="font-weight: 600;">${lic.customer_name || 'Customer'}</div>
-                <div style="font-size: 0.8rem; color: var(--text-muted);">${lic.customer_email}</div>
+                <div style="font-weight: 600;">${escapeHTML(lic.customer_name || 'Customer')}</div>
+                <div style="font-size: 0.8rem; color: var(--text-muted);">${escapeHTML(lic.customer_email)}</div>
               </td>
               <td>${planBadge}</td>
               <td><strong>${lic.active_devices_count}</strong> of ${lic.max_devices}</td>
@@ -622,6 +622,11 @@
       } catch (e) {
         console.error('Licenses failed', e);
       }
+    }
+
+    function escapeHTML(value) {
+      const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      return String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
     }
 
     async function loadCustomers() {
@@ -637,8 +642,8 @@
 
         tbody.innerHTML = data.customers.map(c => `
           <tr>
-            <td style="font-weight: 600;">${c.name}</td>
-            <td>${c.email}</td>
+            <td style="font-weight: 600;">${escapeHTML(c.name)}</td>
+            <td>${escapeHTML(c.email)}</td>
             <td style="color: var(--green); font-weight: 600;">$${(c.total_spent_cents / 100).toFixed(2)}</td>
             <td>${c.license_count}</td>
             <td style="color: var(--text-muted);">${new Date(c.created_at).toLocaleDateString()}</td>

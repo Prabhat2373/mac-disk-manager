@@ -136,7 +136,6 @@ async function sendLicenseEmail({ email, name, licenseKey, planName, planType, m
      Subject:  Your Otence Arc Pro License Key & Invoice (${invNumber})
      Plan:     ${planName} ($${formattedAmount} USD)
      Seats:    ${maxDevices} Mac(s)
-     Key:      ${licenseKey}
      Invoice:  #${invNumber} (${formattedDate})
   =========================================================================
     `);

@@ -65,11 +65,13 @@ public actor DeletionManager {
                 var resultingURL: NSURL?
                 try fileManager.trashItem(at: url, resultingItemURL: &resultingURL)
 
-                let trashPath = (resultingURL as URL?)?.path ??
-                    FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash/\(url.lastPathComponent)").path
-
                 freedBytes += itemSize
                 successCount += 1
+
+                guard let trashPath = (resultingURL as URL?)?.path else {
+                    errorMessages.append("Moved \(url.lastPathComponent) to Trash, but macOS did not return a recovery location.")
+                    continue
+                }
 
                 recoverableItems.append(RecoverableItem(
                     fileName: url.lastPathComponent,

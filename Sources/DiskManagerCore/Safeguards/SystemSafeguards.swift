@@ -63,7 +63,18 @@ public struct SystemSafeguards: Sendable {
 
     /// Full safety assessment classifying items into Safe, Caution, or Blocked
     public static func assess(url: URL) -> SafetyAssessment {
-        let path = url.standardizedFileURL.path
+        let standardized = url.standardizedFileURL
+        let originalAssessment = assessPath(standardized)
+        guard !originalAssessment.isBlocked, standardized.path != "/" else { return originalAssessment }
+
+        // Resolve ancestors while preserving the final entry, which may itself be a link.
+        let resolved = standardized.deletingLastPathComponent().resolvingSymlinksInPath()
+            .appendingPathComponent(standardized.lastPathComponent)
+        return resolved.path == standardized.path ? originalAssessment : assessPath(resolved)
+    }
+
+    private static func assessPath(_ url: URL) -> SafetyAssessment {
+        let path = url.path
 
         // 1. Root / Mount point protection
         if path == "/" || path == "/Users" || path == "/Applications" || path == "/Library" || path == "/Volumes" {
@@ -128,7 +139,7 @@ public struct SystemSafeguards: Sendable {
         }
 
         // 9. Git version control history (.git)
-        if lastComponent == ".git" || path.hasSuffix("/.git") {
+        if url.pathComponents.contains(where: { $0.lowercased() == ".git" }) {
             return SafetyAssessment(level: .blocked, isBlocked: true, reason: "Git version control repository history.")
         }
 
