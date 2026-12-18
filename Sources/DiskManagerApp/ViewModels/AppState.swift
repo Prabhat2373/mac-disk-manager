@@ -17,7 +17,7 @@ public enum NavigationTab: String, CaseIterable, Identifiable {
     case developer = "Developer Tools"
     case duplicates = "Duplicate Finder"
     case recovery = "Rescue & Repair"
-    case settings = "Licensing & About"
+    case settings = "Licensing"
 
     public var id: String { rawValue }
 

@@ -2,7 +2,7 @@
 set -e
 
 echo "🔨 Building Otence Arc (Universal Binary: Apple Silicon + Intel)..."
-swift build -c release --product DiskSweepApp --arch arm64 --arch x86_64
+swift build -c release --product OtenceArc --arch arm64 --arch x86_64
 
 APP_DIR="build/Otence Arc.app"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -15,12 +15,12 @@ mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 
 # Copy universal binary (supports both Intel x86_64 and Apple Silicon arm64)
-if [ -f ".build/out/Products/Release/DiskSweepApp" ]; then
-    cp ".build/out/Products/Release/DiskSweepApp" "$MACOS_DIR/OtenceArc"
-elif [ -f ".build/apple/Products/Release/DiskSweepApp" ]; then
-    cp ".build/apple/Products/Release/DiskSweepApp" "$MACOS_DIR/OtenceArc"
+if [ -f ".build/out/Products/Release/OtenceArc" ]; then
+    cp ".build/out/Products/Release/OtenceArc" "$MACOS_DIR/OtenceArc"
+elif [ -f ".build/apple/Products/Release/OtenceArc" ]; then
+    cp ".build/apple/Products/Release/OtenceArc" "$MACOS_DIR/OtenceArc"
 else
-    cp ".build/release/DiskSweepApp" "$MACOS_DIR/OtenceArc"
+    cp ".build/release/OtenceArc" "$MACOS_DIR/OtenceArc"
 fi
 chmod +x "$MACOS_DIR/OtenceArc"
 
@@ -63,10 +63,6 @@ cat <<EOF > "$CONTENTS_DIR/Info.plist"
 </dict>
 </plist>
 EOF
-
-# Maintain DiskSweep.app symlink for backwards compatibility
-rm -rf "build/DiskSweep.app"
-ln -sf "Otence Arc.app" "build/DiskSweep.app"
 
 echo "✅ Otence Arc successfully built at $APP_DIR!"
 echo "   To launch: open \"$APP_DIR\""

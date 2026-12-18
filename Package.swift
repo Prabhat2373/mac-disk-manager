@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "DiskSweep",
+    name: "OtenceArc",
     platforms: [
         .macOS(.v13)
     ],
@@ -16,8 +16,8 @@ let package = Package(
             targets: ["DiskManagerCLI"]
         ),
         .executable(
-            name: "DiskSweepApp",
-            targets: ["DiskManagerApp"]
+            name: "OtenceArc",
+            targets: ["OtenceArc"]
         )
     ],
     dependencies: [],
@@ -33,7 +33,7 @@ let package = Package(
             path: "Sources/DiskManagerCLI"
         ),
         .executableTarget(
-            name: "DiskManagerApp",
+            name: "OtenceArc",
             dependencies: ["DiskManagerCore"],
             path: "Sources/DiskManagerApp"
         ),

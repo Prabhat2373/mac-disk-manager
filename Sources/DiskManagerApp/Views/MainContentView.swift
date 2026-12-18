@@ -154,34 +154,16 @@ public struct MainContentView: View {
             Text("Free Cleanup Limit Reached")
                 .font(.title2.bold())
 
-            Text(appState.quotaExceededMessage ?? "You have reached the 10 GB free cleanup limit. Visual scanning and 1-click Recovery Vault remain free forever.")
+            Text(appState.quotaExceededMessage ?? "Your free cleanup allowance is used up. Storage scanning and Trash recovery remain available.")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                    Text("Unlimited trash-safe cleaning")
-                        .font(.system(size: 13, weight: .medium))
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                    Text("Duplicate finder & app leftovers uninstaller")
-                        .font(.system(size: 13, weight: .medium))
-                }
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundColor(.green)
-                    Text("Developer caches & Docker/Xcode sweep")
-                        .font(.system(size: 13, weight: .medium))
-                }
-            }
-            .padding(16)
-            .appleCardStyle(cornerRadius: 12)
+            Label("Activate a Pro license to remove the cleanup allowance.", systemImage: "key")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 12) {
                 Button("Not Now") {
@@ -190,7 +172,7 @@ public struct MainContentView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
 
-                Button("View Pro Plans (From $9.99)") {
+                Button("View Licensing") {
                     appState.showUpgradeModal = false
                     appState.currentTab = .settings
                 }

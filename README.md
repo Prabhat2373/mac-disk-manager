@@ -38,7 +38,7 @@ Built 100% in native **Swift 6 & SwiftUI** for macOS 13+.
 
 ### 3. 📦 Deep App Uninstaller & Residual Hunter
 * Standard Mac uninstallation (dragging to Trash) leaves gigabytes of clutter behind.
-* DiskSweep resolves the app's `CFBundleIdentifier` and searches:
+* Otence Arc resolves the app's `CFBundleIdentifier` and searches:
   * `~/Library/Application Support/<App>`
   * `~/Library/Caches/<BundleID>`
   * `~/Library/Preferences/<BundleID>.plist`
@@ -103,7 +103,7 @@ Built 100% in native **Swift 6 & SwiftUI** for macOS 13+.
 
 ### Run the Native SwiftUI Mac App
 ```bash
-swift run DiskSweepApp
+swift run OtenceArc
 ```
 
 ### Build as a Standalone macOS App Bundle (`Otence Arc.app`)

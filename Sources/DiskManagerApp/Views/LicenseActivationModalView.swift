@@ -12,6 +12,11 @@ public struct LicenseActivationModalView: View {
     @State private var activationError: String?
     @State private var activationSuccess: Bool = false
     @State private var successPlan: LicensePlan?
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case email, licenseKey
+    }
 
     public init(appState: AppState) {
         self.appState = appState
@@ -37,7 +42,7 @@ public struct LicenseActivationModalView: View {
                 Text("Activate Otence Arc License")
                     .font(.system(size: 20, weight: .bold))
 
-                Text("Enter the license key received via email after purchasing on our website.")
+                Text("Enter your license key to activate Pro on this Mac.")
                     .font(.system(size: 12))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -50,13 +55,16 @@ public struct LicenseActivationModalView: View {
             // Input Form
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Account Email")
+                    Text("Account Email (Optional)")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.secondary)
 
                     TextField("your.email@example.com", text: $emailInput)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 13))
+                        .focused($focusedField, equals: .email)
+                        .accessibilityLabel("Account Email (Optional)")
+                        .onSubmit { focusedField = .licenseKey }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -67,6 +75,8 @@ public struct LicenseActivationModalView: View {
                     TextField("SWP-PRO1-XXXX-XXXX-XXXX", text: $licenseKeyInput)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .focused($focusedField, equals: .licenseKey)
+                        .accessibilityLabel("License Key")
                 }
 
                 // Machine fingerprint badge
@@ -115,12 +125,6 @@ public struct LicenseActivationModalView: View {
 
             // Footer
             HStack(spacing: 12) {
-                Button("Purchase on Website...") {
-                    NSWorkspace.shared.open(AppEndpoints.pricingUrl)
-                }
-                .buttonStyle(.link)
-                .font(.system(size: 12))
-
                 Spacer()
 
                 Button("Cancel") {
@@ -151,6 +155,7 @@ public struct LicenseActivationModalView: View {
         }
         .frame(width: 480)
         .background(Color(NSColor.windowBackgroundColor))
+        .defaultFocus($focusedField, .email)
     }
 
     private func performActivation() {

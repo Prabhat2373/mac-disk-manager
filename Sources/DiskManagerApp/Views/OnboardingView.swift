@@ -11,6 +11,11 @@ public struct OnboardingView: View {
     @State private var activationError: String?
     @State private var isActivating: Bool = false
     @State private var activationSuccess: Bool = false
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case email, licenseKey
+    }
 
     public init(appState: AppState) {
         self.appState = appState
@@ -144,7 +149,7 @@ public struct OnboardingView: View {
                 Text("Activate Otence Arc Pro")
                     .font(.system(size: 22, weight: .bold))
 
-                Text("Enter the license key sent to your email after completing checkout.")
+                Text("Enter your license key to unlock Pro on this Mac.")
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -159,6 +164,9 @@ public struct OnboardingView: View {
                     TextField("your.email@example.com", text: $emailInput)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 13))
+                        .focused($focusedField, equals: .email)
+                        .accessibilityLabel("Account Email (Optional)")
+                        .onSubmit { focusedField = .licenseKey }
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
@@ -169,6 +177,8 @@ public struct OnboardingView: View {
                     TextField("SWP-PRO1-XXXX-XXXX-XXXX", text: $licenseKeyInput)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 14, weight: .medium, design: .monospaced))
+                        .focused($focusedField, equals: .licenseKey)
+                        .accessibilityLabel("License Key")
                 }
 
                 // Machine fingerprint badge
@@ -215,31 +225,6 @@ public struct OnboardingView: View {
             }
             .frame(maxWidth: 420)
 
-            // Purchase Plans Callout
-            VStack(spacing: 4) {
-                Text("Don't have a license key yet?")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-
-                HStack(spacing: 12) {
-                    Link(destination: AppEndpoints.pricingUrl) {
-                        Text("Buy Pro Single Mac ($9.99)")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.accentColor)
-                    }
-
-                    Text("•")
-                        .foregroundColor(.secondary.opacity(0.5))
-
-                    Link(destination: AppEndpoints.pricingUrl) {
-                        Text("Buy Pro Family 3 Macs ($19.99)")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.accentColor)
-                    }
-                }
-            }
-            .padding(.top, 4)
-
             Spacer()
 
             // Footer
@@ -281,6 +266,7 @@ public struct OnboardingView: View {
             .padding(.horizontal, 36)
             .padding(.bottom, 28)
         }
+        .defaultFocus($focusedField, .email)
     }
 
     private func featureRow(icon: String, color: Color, title: String, description: String) -> some View {
