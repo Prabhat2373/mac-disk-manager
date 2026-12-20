@@ -19,18 +19,30 @@ public struct DiskOverview: Sendable {
 
     public static func currentSystemDisk() -> DiskOverview {
         let rootURL = URL(fileURLWithPath: "/")
+        let purgeableKey = URLResourceKey("NSURLVolumePurgeableCapacityKey")
         do {
             let values = try rootURL.resourceValues(forKeys: [
                 .volumeNameKey,
                 .volumeTotalCapacityKey,
                 .volumeAvailableCapacityForImportantUsageKey,
-                .volumeAvailableCapacityKey
+                .volumeAvailableCapacityForOpportunisticUsageKey,
+                .volumeAvailableCapacityKey,
+                purgeableKey
             ])
 
             let total = Int64(values.volumeTotalCapacity ?? 0)
-            let available = values.volumeAvailableCapacityForImportantUsage ?? Int64(values.volumeAvailableCapacity ?? 0)
+            let standardAvailable = Int64(values.volumeAvailableCapacity ?? 0)
+            let available = values.volumeAvailableCapacityForImportantUsage ?? standardAvailable
             let used = max(0, total - available)
-            let purgeable = max(0, available - Int64(values.volumeAvailableCapacity ?? 0))
+
+            // Prefer the system-reported purgeable capacity key when available; otherwise fall back
+            // to opportunistic-minus-standard available capacity (matching SnapshotManager).
+            let purgeable: Int64
+            if let directPurgeable = (values.allValues[purgeableKey] as? NSNumber)?.int64Value {
+                purgeable = max(0, directPurgeable)
+            } else {
+                purgeable = SnapshotManager.shared.queryPurgeableSpace(for: rootURL)
+            }
 
             return DiskOverview(
                 volumeName: values.volumeName ?? "Macintosh HD",

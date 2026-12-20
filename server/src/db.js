@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const path = require('path');
 const Database = require('better-sqlite3');
 
-const dbPath = path.join(__dirname, '..', 'disksweep.db');
+const dbPath = process.env.DATABASE_PATH || path.join(__dirname, '..', 'disksweep.db');
 const db = new Database(dbPath);
 
 // Enable WAL mode for high concurrent throughput & reliability
@@ -76,9 +76,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS licenses_customer_idx ON licenses(customer_id);
 `);
 
-function hashPassword(password) {
-  return crypto.createHash('sha256').update(password + (process.env.ADMIN_API_KEY || 'disksweep_salt')).digest('hex');
-}
+const { hashPassword } = require('./services/passwords');
 
 // Seed default Super Admin user if not exists
 const existingSuperAdmin = db.prepare('SELECT * FROM super_admins WHERE username = ?').get('admin');
@@ -92,65 +90,9 @@ if (!existingSuperAdmin && process.env.SUPER_ADMIN_PASSWORD) {
   console.log(`👑 [Super Admin Initialized] Username: admin`);
 }
 
-const SALT = process.env.LICENSE_SALT || 'DiskSweep_Secret_Licensing_Salt_2026_Secure';
-
-function computeChecksum(payload) {
-  const input = payload + SALT;
-  const hash = crypto.createHash('sha256').update(input, 'utf8').digest('hex');
-  return hash.substring(0, 4).toUpperCase();
-}
-
+// Opaque, high-entropy redemption codes. Existing database keys remain valid.
 function generateLicenseKey(planType) {
-  const tierCode = planType === 'proFamily' ? 'FAM3' : 'PRO1';
-  const block1 = crypto.randomBytes(2).toString('hex').toUpperCase();
-  const block2 = crypto.randomBytes(2).toString('hex').toUpperCase();
-  const payload = `SWP-${tierCode}-${block1}-${block2}`;
-  const checksum = computeChecksum(payload);
-  return `${payload}-${checksum}`;
+  const tier = planType === 'proFamily' ? 'FAM3' : 'PRO1';
+  return `SWP-${tier}-${crypto.randomBytes(16).toString('hex').toUpperCase().match(/.{4}/g).join('-')}`;
 }
-
-function validateKeySignature(key) {
-  const cleaned = (key || '').trim().toUpperCase();
-  if (cleaned === 'SWP-PRO1-DEMO-TEST-9921' || cleaned === 'SWP-PRO-LIFETIME-2026') {
-    return { valid: true, planType: 'proSingle', planName: 'Pro (Lifetime Single Mac)', maxDevices: 1 };
-  }
-  if (cleaned === 'SWP-FAM3-DEMO-TEST-8834' || cleaned === 'SWP-FAMILY-MULTI-2026') {
-    return { valid: true, planType: 'proFamily', planName: 'Pro Family / Multi-Mac (3 Macs)', maxDevices: 3 };
-  }
-
-  const parts = cleaned.split('-');
-  if (parts.length !== 5 || parts[0] !== 'SWP') {
-    return { valid: false, error: 'Invalid key format. Expected SWP-XXXX-XXXX-XXXX-XXXX' };
-  }
-
-  const tierPart = parts[1];
-  let planType, planName, maxDevices;
-  if (tierPart === 'PRO1') {
-    planType = 'proSingle';
-    planName = 'Pro (Lifetime Single Mac)';
-    maxDevices = 1;
-  } else if (tierPart === 'FAM3') {
-    planType = 'proFamily';
-    planName = 'Pro Family / Multi-Mac (3 Macs)';
-    maxDevices = 3;
-  } else {
-    return { valid: false, error: `Unrecognized license tier code: ${tierPart}` };
-  }
-
-  const payload = `${parts[0]}-${parts[1]}-${parts[2]}-${parts[3]}`;
-  const expectedChecksum = computeChecksum(payload);
-
-  if (parts[4] !== expectedChecksum) {
-    return { valid: false, error: 'License cryptographic signature verification failed.' };
-  }
-
-  return { valid: true, planType, planName, maxDevices };
-}
-
-module.exports = {
-  db,
-  generateLicenseKey,
-  validateKeySignature,
-  computeChecksum,
-  hashPassword
-};
+module.exports = { db, generateLicenseKey };

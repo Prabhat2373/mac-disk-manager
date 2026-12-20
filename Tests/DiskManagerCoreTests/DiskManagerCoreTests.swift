@@ -149,6 +149,14 @@ final class DiskManagerCoreTests: XCTestCase {
         // Name Descending (Z to A)
         let sortedNameDesc = parent.sortedChildren(by: .nameDescending)
         XCTAssertEqual(sortedNameDesc.map { $0.name }, ["Gamma", "Beta", "Alpha", "hidden space..."])
+
+        // Visual nodes bucket should be marked virtual and not use a filesystem URL
+        parent.size = 25110
+        let visual = parent.visualNodes(minFraction: 0.1)
+        let virtualBucket = visual.first { $0.isVirtual }
+        XCTAssertNotNil(virtualBucket)
+        XCTAssertFalse(virtualBucket?.url.isFileURL ?? true)
+        XCTAssertNil(parent.findNode(byPath: virtualBucket?.path ?? ""))
     }
 
     func testLicenseKeyGenerationAndValidation() {
@@ -173,9 +181,13 @@ final class DiskManagerCoreTests: XCTestCase {
         let invalidResult2 = lm.validate(key: invalidKey2)
         XCTAssertEqual(invalidResult2, .invalid(reason: "Invalid key format. Expected SWP-XXXX-XXXX-XXXX-XXXX"))
 
-        // Test Master Demo Keys
-        XCTAssertEqual(lm.validate(key: "SWP-PRO1-DEMO-TEST-9921"), .valid(plan: .proSingle))
-        XCTAssertEqual(lm.validate(key: "SWP-FAM3-DEMO-TEST-8834"), .valid(plan: .proFamily))
+        // Hardcoded demo/master keys must not bypass validation
+        if case .valid = lm.validate(key: "SWP-PRO1-DEMO-TEST-9921") {
+            XCTFail("Hardcoded demo key should not validate")
+        }
+        if case .valid = lm.validate(key: "SWP-FAM3-DEMO-TEST-8834") {
+            XCTFail("Hardcoded demo key should not validate")
+        }
 
         // Test Activation & Deactivation with Email & Machine Binding
         let fingerprint = HardwareIdentifier.machineFingerprint

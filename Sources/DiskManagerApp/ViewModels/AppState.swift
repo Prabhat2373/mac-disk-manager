@@ -313,7 +313,7 @@ public final class AppState: ObservableObject {
             self.showHiddenSpaceSheet = true
             return
         }
-        if node.name.contains("smaller objects") {
+        if node.name.contains("smaller objects") || node.isVirtual {
             return
         }
 
@@ -334,6 +334,7 @@ public final class AppState: ObservableObject {
     }
 
     public func previewNode(_ node: FileNode) {
+        guard !node.isVirtual, node.url.isFileURL else { return }
         self.quickLookURL = node.url
     }
 
@@ -394,7 +395,9 @@ public final class AppState: ObservableObject {
         }
 
         isCleaning = true
-        let targetURLs = collectedNodes.map { $0.url }
+        let targetURLs = collectedNodes
+            .filter { !$0.isVirtual && $0.url.isFileURL }
+            .map { $0.url }
 
         let deletionManager = DeletionManager()
         let result = await deletionManager.recycleItems(

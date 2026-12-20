@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  swift:
+    name: Swift Build & Test (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Swift targets
+        run: swift build
+
+      - name: Run Swift tests
+        run: swift test
+
+  server:
+    name: Node.js Server Checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax check server sources
+        run: |
+          for file in src/*.js src/**/*.js; do
+            node --check "$file"
+          done
+
+      - name: Verify app boots with ephemeral Ed25519 key
+        run: |
+          KEY=$(node -e "const { generateKeyPairSync } = require('crypto'); console.log(generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'));")
+          LICENSE_SIGNING_PRIVATE_KEY="$KEY" DATABASE_PATH=":memory:" node -e "require('./src/app');"

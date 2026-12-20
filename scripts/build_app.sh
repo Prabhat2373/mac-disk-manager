@@ -14,14 +14,14 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR"
 mkdir -p "$RESOURCES_DIR"
 
-# Copy universal binary (supports both Intel x86_64 and Apple Silicon arm64)
-if [ -f ".build/out/Products/Release/OtenceArc" ]; then
-    cp ".build/out/Products/Release/OtenceArc" "$MACOS_DIR/OtenceArc"
-elif [ -f ".build/apple/Products/Release/OtenceArc" ]; then
-    cp ".build/apple/Products/Release/OtenceArc" "$MACOS_DIR/OtenceArc"
-else
-    cp ".build/release/OtenceArc" "$MACOS_DIR/OtenceArc"
+# Resolve deterministic SwiftPM output binary path
+BIN_DIR=$(swift build -c release --product OtenceArc --arch arm64 --arch x86_64 --show-bin-path)
+BIN_PATH="$BIN_DIR/OtenceArc"
+if [ ! -f "$BIN_PATH" ]; then
+    echo "❌ Built binary not found at $BIN_PATH" >&2
+    exit 1
 fi
+cp "$BIN_PATH" "$MACOS_DIR/OtenceArc"
 chmod +x "$MACOS_DIR/OtenceArc"
 
 # Copy icons & logo assets

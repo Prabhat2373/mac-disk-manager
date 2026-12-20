@@ -1,14 +1,31 @@
 import Foundation
 import Darwin
+import os
 
 public struct ScanProgress: Sendable {
     public let filesScanned: Int
     public let bytesProcessed: Int64
     public let currentPath: String
     public let elapsedTime: TimeInterval
+    public let lastError: String?
+
+    public init(
+        filesScanned: Int,
+        bytesProcessed: Int64,
+        currentPath: String,
+        elapsedTime: TimeInterval,
+        lastError: String? = nil
+    ) {
+        self.filesScanned = filesScanned
+        self.bytesProcessed = bytesProcessed
+        self.currentPath = currentPath
+        self.elapsedTime = elapsedTime
+        self.lastError = lastError
+    }
 }
 
 public actor FastScanner {
+    private let logger = Logger(subsystem: "com.otence.arc", category: "FastScanner")
     private var isCancelled = false
     private var lastProgressTime: Date = Date.distantPast
     private var scannedCount: Int = 0
@@ -122,13 +139,14 @@ public actor FastScanner {
 
         if smallerBytes > 0 {
             let smallerNode = FileNode(
-                url: URL(fileURLWithPath: "/• smaller objects..."),
+                url: URL(string: "otence-virtual://smaller-objects")!,
                 name: "smaller objects...",
                 size: smallerBytes,
                 isDirectory: false,
                 children: [],
                 fileCount: smallerCount,
-                category: .other
+                category: .other,
+                isVirtual: true
             )
             significantChildren.append(smallerNode)
         }
@@ -143,14 +161,15 @@ public actor FastScanner {
         if totalUsedOnDisk > scannedSum {
             let hiddenSpaceBytes = totalUsedOnDisk - scannedSum
             let hiddenSpaceNode = FileNode(
-                url: URL(fileURLWithPath: "/• hidden space..."),
+                url: URL(string: "otence-virtual://hidden-space")!,
                 name: "hidden space...",
                 size: hiddenSpaceBytes,
                 isDirectory: false,
                 children: [],
                 fileCount: 1,
                 modificationDate: Date(),
-                category: .system
+                category: .system,
+                isVirtual: true
             )
             significantChildren.append(hiddenSpaceNode)
         }
@@ -319,8 +338,20 @@ public actor FastScanner {
                 )
                 childNodes.append(childNode)
             }
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            // Permission denied - handled gracefully
+            let message = "Failed to enumerate \(url.path): \(error.localizedDescription)"
+            logger.debug("\(message, privacy: .public)")
+            progressHandler?(
+                ScanProgress(
+                    filesScanned: scannedCount,
+                    bytesProcessed: totalBytes,
+                    currentPath: url.path,
+                    elapsedTime: Date().timeIntervalSince(startTime),
+                    lastError: message
+                )
+            )
         }
 
         let dirNode = FileNode(

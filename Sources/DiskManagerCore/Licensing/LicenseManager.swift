@@ -51,14 +51,38 @@ public final class LicenseManager: @unchecked Sendable {
     public static let shared = LicenseManager()
 
     public static let defaultMaxFreeBytes: Int64 = 10 * 1024 * 1024 * 1024 // 10 GB Free Quota
-    private let salt = "DiskSweep_Secret_Licensing_Salt_2026_Secure"
+    private let secretLock = NSLock()
+    private let runtimeSecret: Data
 
     private let userDefaultsKey = "com.disksweep.license_state"
     private let cleanedBytesKey = "com.disksweep.free_cleaned_bytes"
     private let emailKey = "com.disksweep.license_email"
     private let boundFingerprintKey = "com.disksweep.bound_fingerprint"
+    private let localSigningSecretKey = "com.disksweep.local_signing_secret"
 
-    private init() {}
+    public struct SignedEntitlement: Codable, Sendable {
+        public let version: Int
+        public let licenseKey: String
+        public let plan: String
+        public let machineFingerprint: String
+        public let expiresAt: TimeInterval
+    }
+
+    private init() {
+        if let envSalt = ProcessInfo.processInfo.environment["LICENSE_SIGNING_SALT"], !envSalt.isEmpty {
+            self.runtimeSecret = Data(envSalt.utf8)
+        } else if let plistSalt = Bundle.main.object(forInfoDictionaryKey: "LicenseSigningSalt") as? String, !plistSalt.isEmpty {
+            self.runtimeSecret = Data(plistSalt.utf8)
+        } else if let stored = UserDefaults.standard.data(forKey: localSigningSecretKey), !stored.isEmpty {
+            self.runtimeSecret = stored
+        } else {
+            var bytes = [UInt8](repeating: 0, count: 32)
+            _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+            let generated = Data(bytes)
+            UserDefaults.standard.set(generated, forKey: localSigningSecretKey)
+            self.runtimeSecret = generated
+        }
+    }
 
     // MARK: - Validation Result
     public enum ValidationResult: Equatable {
@@ -121,14 +145,6 @@ public final class LicenseManager: @unchecked Sendable {
     // MARK: - Key Validation
     public func validate(key: String) -> ValidationResult {
         let cleaned = key.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-
-        // Handle Master Demo / Developer Keys
-        if cleaned == "SWP-PRO1-DEMO-TEST-9921" || cleaned == "SWP-PRO-LIFETIME-2026" {
-            return .valid(plan: .proSingle)
-        }
-        if cleaned == "SWP-FAM3-DEMO-TEST-8834" || cleaned == "SWP-FAMILY-MULTI-2026" {
-            return .valid(plan: .proFamily)
-        }
 
         let parts = cleaned.split(separator: "-").map(String.init)
         guard parts.count == 5 else {
@@ -209,11 +225,29 @@ public final class LicenseManager: @unchecked Sendable {
         return (true, nil)
     }
 
+    // MARK: - Server Ed25519 Entitlement Verification
+    public func verifyEntitlement(payloadBase64: String, signatureBase64: String, publicKeyBase64: String) -> SignedEntitlement? {
+        guard let payloadData = Data(base64Encoded: payloadBase64),
+              let signatureData = Data(base64Encoded: signatureBase64),
+              let publicKeyData = Data(base64Encoded: publicKeyBase64),
+              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData),
+              publicKey.isValidSignature(signatureData, for: payloadData),
+              let entitlement = try? JSONDecoder().decode(SignedEntitlement.self, from: payloadData) else {
+            return nil
+        }
+        guard entitlement.expiresAt > Date().timeIntervalSince1970 else {
+            return nil
+        }
+        return entitlement
+    }
+
     // MARK: - Checksum Computation
     private func computeChecksum(for payload: String) -> String {
-        let input = payload + salt
-        let digest = SHA256.hash(data: Data(input.utf8))
-        let hex = digest.map { String(format: "%02X", $0) }.joined()
+        secretLock.lock()
+        let key = SymmetricKey(data: runtimeSecret)
+        secretLock.unlock()
+        let mac = HMAC<SHA256>.authenticationCode(for: Data(payload.utf8), using: key)
+        let hex = mac.map { String(format: "%02X", $0) }.joined()
         return String(hex.prefix(4))
     }
 }

@@ -573,8 +573,8 @@ public struct SunburstCanvasView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .help("Inspect APFS Snapshots & Hidden Space")
-                            } else if isSmallerObjects {
-                                // No action for smaller objects cluster
+                            } else if isSmallerObjects || child.isVirtual {
+                                // No action for virtual/smaller objects cluster
                             } else if SystemSafeguards.isProtected(url: child.url) {
                                 Button(action: {
                                     appState.safetyAlertMessage = "'\(child.name)' is protected by macOS and cannot be removed."
@@ -623,24 +623,28 @@ public struct SunburstCanvasView: View {
                             }
                         }
                         .contextMenu {
-                            Button("QuickLook Preview (Space)") {
-                                appState.previewNode(child)
-                            }
-                            Divider()
-                            if !SystemSafeguards.isProtected(url: child.url) {
-                                Button("Add to Delete Tray") {
-                                    appState.toggleCollection(of: child)
+                            if !child.isVirtual && child.url.isFileURL {
+                                Button("QuickLook Preview (Space)") {
+                                    appState.previewNode(child)
+                                }
+                                Divider()
+                                if !SystemSafeguards.isProtected(url: child.url) {
+                                    Button("Add to Delete Tray") {
+                                        appState.toggleCollection(of: child)
+                                    }
+                                } else {
+                                    Text("Protected by Safety Stopper")
+                                }
+                                Divider()
+                                Button("Reveal in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([child.url])
+                                }
+                                Button("Copy Path") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(child.path, forType: .string)
                                 }
                             } else {
-                                Text("Protected by Safety Stopper")
-                            }
-                            Divider()
-                            Button("Reveal in Finder") {
-                                NSWorkspace.shared.activateFileViewerSelecting([child.url])
-                            }
-                            Button("Copy Path") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(child.path, forType: .string)
+                                Text("Virtual summary item")
                             }
                         }
                     }
